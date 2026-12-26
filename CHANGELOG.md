@@ -5,11 +5,17 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Added
 - **Anonymous install census**: one small message a day with the versions, language and a
   coarse container count, never account data. The choice is on the setup form (ticked) and
   under *Configure*. Existing entries send nothing until you turn it on. See *Privacy* in the
   README for every field.
+- README links the project website and the other DryTrix Home Assistant integrations.
+
+### Changed
+- Test tooling: ruff 0.17.8.
 
 ## [0.3.0] - 2026-12-26
 
@@ -110,6 +116,7 @@ First release.
 - Events `afvalcontainer_antwerpen_new_emptying` / `_new_topup` and matching device triggers.
 - Redacted diagnostics, Dutch and English translations, local brand icon.
 
+[0.4.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.4.0
 [0.3.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.3.0
 [0.2.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.2.0
 [0.1.2]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.1.2
