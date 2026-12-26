@@ -5,10 +5,12 @@
         "title": "Connect your account",
         "description": "1. Log in at [afvalcontainer.antwerpen.be]({url}) and open **Saldo**.\n2. Press **F12** → **Network** tab → reload the page (**F5**).\n3. Right-click the first request (**saldo**) → **Copy** → **Copy as cURL**.\n4. Paste it below.\n\nA copied `Cookie:` header or a cookie-editor JSON export works too. Only the session cookies are kept; everything else is thrown away.",
         "data": {
-          "login_data": "Paste your login data"
+          "login_data": "Paste your login data",
+          "enable_census": "Share anonymous usage statistics"
         },
         "data_description": {
-          "login_data": "The copied cURL command, Cookie header or cookie export."
+          "login_data": "The copied cURL command, Cookie header or cookie export.",
+          "enable_census": "Sends the integration version, Home Assistant version, language and number of containers (0, 1, 2 or 3+) to the maintainer once a day. The server also notes your country, not your IP address. Never your account, balance, address or container numbers."
         }
       },
       "reauth_confirm": {
@@ -52,11 +54,13 @@
         "description": "Leave the threshold empty to use the site's minimum balance (currently € {minimum}).\n\n**Login sync**: paste this URL in the Afvalcontainer Antwerpen browser extension, so a new login is sent to Home Assistant automatically (keep it secret):\n\n`{webhook_url}`",
         "data": {
           "scan_interval": "Update interval",
-          "low_balance_threshold": "Low balance threshold"
+          "low_balance_threshold": "Low balance threshold",
+          "enable_census": "Share anonymous usage statistics"
         },
         "data_description": {
           "scan_interval": "Minutes between updates (10-90).",
-          "low_balance_threshold": "The low balance sensor turns on below this amount."
+          "low_balance_threshold": "The low balance sensor turns on below this amount.",
+          "enable_census": "Sends the integration version, Home Assistant version, language and number of containers (0, 1, 2 or 3+) to the maintainer once a day. The server also notes your country, not your IP address. Never your account, balance, address or container numbers."
         }
       }
     }

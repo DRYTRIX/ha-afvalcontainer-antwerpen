@@ -25,6 +25,7 @@ CONF_LOGIN_DATA: Final = "login_data"
 # Options
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_LOW_BALANCE_THRESHOLD: Final = "low_balance_threshold"
+CONF_ENABLE_CENSUS: Final = "enable_census"
 
 # Polling interval in minutes.
 DEFAULT_SCAN_INTERVAL: Final = 30
@@ -61,6 +62,9 @@ TRIGGER_EVENTS: Final = {
     TRIGGER_NEW_EMPTYING: EVENT_NEW_EMPTYING,
     TRIGGER_NEW_TOPUP: EVENT_NEW_TOPUP,
 }
+
+# Anonymous install census (census.py). Off for entries made before it existed.
+CENSUS_URL: Final = "https://analytics.timetracker.drytrix.com"
 
 STORAGE_VERSION: Final = 1
 HISTORY_ATTRIBUTE_ROWS: Final = 20

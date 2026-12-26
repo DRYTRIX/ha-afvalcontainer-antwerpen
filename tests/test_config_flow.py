@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.afvalcontainer_antwerpen.api import hash_account_id
 from custom_components.afvalcontainer_antwerpen.const import (
     CONF_COOKIES,
+    CONF_ENABLE_CENSUS,
     CONF_INERTIA_VERSION,
     CONF_LOGIN_DATA,
     CONF_LOW_BALANCE_THRESHOLD,
@@ -68,7 +69,7 @@ async def test_user_flow_success(
     assert cookies[SESSION] in site.valid_sessions
     assert result["data"][CONF_INERTIA_VERSION] == VERSION
     assert "logged_in_at" in result["data"]
-    assert result["options"] == {CONF_SCAN_INTERVAL: 30}
+    assert result["options"] == {CONF_SCAN_INTERVAL: 30, CONF_ENABLE_CENSUS: True}
     assert len(mock_setup_entry.mock_calls) == 1
 
 
@@ -203,7 +204,12 @@ async def test_options_flow(hass: HomeAssistant, setup_integration: MockConfigEn
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    assert entry.options == {CONF_SCAN_INTERVAL: 15, CONF_LOW_BALANCE_THRESHOLD: 10.0}
+    # An entry from before the census stays off unless the box is ticked.
+    assert entry.options == {
+        CONF_SCAN_INTERVAL: 15,
+        CONF_LOW_BALANCE_THRESHOLD: 10.0,
+        CONF_ENABLE_CENSUS: False,
+    }
     # Options are applied by reloading the entry.
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data.update_interval == timedelta(minutes=15)
@@ -217,3 +223,19 @@ async def test_options_flow_rejects_out_of_range(
         await hass.config_entries.options.async_configure(
             result["flow_id"], {CONF_SCAN_INTERVAL: 5}
         )
+
+
+async def test_census_choice_survives_a_failed_login(
+    hass: HomeAssistant, site: FakeSite, mock_setup_entry: AsyncMock
+) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_LOGIN_DATA: "nonsense", CONF_ENABLE_CENSUS: False}
+    )
+    marker = next(k for k in result["data_schema"].schema if k == CONF_ENABLE_CENSUS)
+    assert marker.description == {"suggested_value": False}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_LOGIN_DATA: curl(site.new_session()), CONF_ENABLE_CENSUS: False},
+    )
+    assert result["options"][CONF_ENABLE_CENSUS] is False

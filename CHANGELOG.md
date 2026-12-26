@@ -5,6 +5,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+### Added
+- **Anonymous install census**: one small message a day with the versions, language and a
+  coarse container count, never account data. The choice is on the setup form (ticked) and
+  under *Configure*. Existing entries send nothing until you turn it on. See *Privacy* in the
+  README for every field.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

@@ -9,6 +9,7 @@ from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .api import AfvalcontainerClient
+from .census import async_schedule_census
 from .const import CONF_COOKIES, CONF_INERTIA_VERSION, DOMAIN, get_endpoints
 from .coordinator import AfvalcontainerConfigEntry, AfvalcontainerCoordinator, seen_store
 from .entity import device_info
@@ -54,6 +55,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AfvalcontainerConfigEntr
     async_setup_login_sync(hass, entry)
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    async_schedule_census(hass)
     return True
 
 
@@ -66,3 +68,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: AfvalcontainerConfigEnt
     """Remove persisted state when the entry is deleted."""
     await seen_store(hass, entry.entry_id).async_remove()
     ir.async_delete_issue(hass, DOMAIN, f"session_ended_{entry.entry_id}")
+    async_schedule_census(hass, removed=entry.entry_id)
