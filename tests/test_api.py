@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 import html
 import json
+from unittest.mock import patch
 
 import aiohttp
 import pytest
@@ -14,13 +15,19 @@ from custom_components.afvalcontainer_antwerpen.api import (
     SERVICE_EMPTYING,
     SERVICE_OTHER,
     SERVICE_TOPUP,
+    AccountInfo,
     AfvalcontainerClient,
+    BalanceData,
+    CannotConnectError,
     Endpoints,
+    HistoryRow,
     InvalidLoginDataError,
     NotLoggedInError,
     ParseError,
     ServerError,
+    daily_spend,
     enrich_containers,
+    estimate_balance,
     hash_account_id,
     linked_address_ids,
     parse_balance_page,
@@ -365,6 +372,30 @@ async def test_not_logged_in_without_sso(
     assert any(path.endswith("/openid-connect/auth") for _, path, _ in site.requests)
 
 
+async def test_sso_failure_detail_names_available_cookies(
+    http: aiohttp.ClientSession, site: FakeSite, endpoints: Endpoints
+) -> None:
+    client = AfvalcontainerClient(
+        http, {SESSION: "expired", "KEYCLOAK_IDENTITY": "idled-out"}, endpoints=endpoints
+    )
+    with pytest.raises(NotLoggedInError):
+        await client.async_get_balance()
+    assert client.last_sso_result == "failed"
+    assert client.last_sso_detail == (
+        "ended on the A-profiel login page (HTTP 200); SSO cookies available: KEYCLOAK_IDENTITY"
+    )
+    assert "idled-out" not in client.last_sso_detail
+
+
+async def test_timeout_has_a_reason(http: aiohttp.ClientSession, endpoints: Endpoints) -> None:
+    client = AfvalcontainerClient(http, {SESSION: "abc"}, endpoints=endpoints)
+    with (
+        patch.object(http, "get", side_effect=TimeoutError()),
+        pytest.raises(CannotConnectError, match=r"^TimeoutError$"),
+    ):
+        await client.async_get_balance()
+
+
 async def test_silent_sso_relogin(
     http: aiohttp.ClientSession, site: FakeSite, endpoints: Endpoints
 ) -> None:
@@ -445,3 +476,33 @@ async def test_set_cookies_ignores_unknown(endpoints: Endpoints) -> None:
         endpoints=endpoints,
     )
     assert client.export_cookies() == {SESSION: "abc"}
+
+
+def test_balance_data_round_trip() -> None:
+    data = parse_balance_page(load_fixture("balance_page.json"))
+    enrich_containers(data.containers, load_fixture("containers_page.json"))
+    restored = BalanceData.from_dict(json.loads(json.dumps(data.as_dict())))
+    assert restored == data
+
+
+def _emptying(day: date, cost: float) -> HistoryRow:
+    return HistoryRow(f"r{day}", day, "emptying", None, 10.0, -cost, "C1", None, None)
+
+
+def test_estimate_balance() -> None:
+    today = date(2026, 12, 26)
+    history = [_emptying(date(2026, 12, 26) - timedelta(days=14 * n), 2.8) for n in range(13)]
+    data = BalanceData(50.0, 10.0, None, {}, history, AccountInfo(None, None))
+    spend = daily_spend(history, today)
+    assert spend == pytest.approx(2.8 / 14)  # one emptying every two weeks
+    assert estimate_balance(data, today, today) == (50.0, spend)
+    value, _ = estimate_balance(data, today, today + timedelta(days=14))
+    assert value == pytest.approx(50.0 - spend * 14, abs=0.01)
+
+
+def test_estimate_without_history_keeps_balance() -> None:
+    data = BalanceData(50.0, 10.0, None, {}, [], AccountInfo(None, None))
+    assert estimate_balance(data, date(2026, 1, 1), date(2026, 3, 1)) == (50.0, None)
+    # A short history is averaged over at least four weeks, not over two days.
+    rows = [_emptying(date(2026, 1, 1), 5.0)]
+    assert daily_spend(rows, date(2026, 1, 2)) == pytest.approx(5.0 / 28)

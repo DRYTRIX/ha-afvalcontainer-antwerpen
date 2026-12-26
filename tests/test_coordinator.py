@@ -20,9 +20,11 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.afvalcontainer_antwerpen.const import (
     CONF_COOKIES,
     CONF_INERTIA_VERSION,
+    CONF_LAST_SUCCESS,
     DOMAIN,
     EVENT_NEW_EMPTYING,
     EVENT_NEW_TOPUP,
+    OFFLINE_SCAN_INTERVAL,
 )
 from tests.conftest import FROZEN_NOW
 from tests.fake_site import SESSION, VERSION, FakeSite
@@ -161,6 +163,28 @@ async def test_session_loss_is_logged_with_timing(
     assert "Last successful update: 0h 31m ago" in message
     assert "Login data pasted: 1h 02m ago" in message
     assert setup_integration.runtime_data.last_auth_failure
+    # why SSO failed: the conftest entry holds only the app session cookie
+    assert "ended on the A-profiel login page" in message
+    assert "SSO cookies available: none" in message
+
+
+async def test_last_success_survives_restart(
+    hass: HomeAssistant,
+    site: FakeSite,
+    setup_integration: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entry = setup_integration
+    await _tick(hass, freezer)
+    assert entry.data[CONF_LAST_SUCCESS]
+    site.valid_sessions = {entry.data[CONF_COOKIES][SESSION]}
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    site.valid_sessions.clear()
+    await _tick(hass, freezer)
+    message = next(r.getMessage() for r in caplog.records if "no longer valid" in r.getMessage())
+    assert "Last successful update: 0h 31m ago" in message
 
 
 async def test_server_error_backoff_and_recovery(
@@ -310,3 +334,103 @@ async def test_refresh_button(hass: HomeAssistant, site: FakeSite) -> None:
     )
     await hass.async_block_till_done()
     assert len(site.requests) > before
+
+
+def _state(hass: HomeAssistant, suffix: str) -> str:
+    return next(s.state for s in hass.states.async_all("sensor") if s.entity_id.endswith(suffix))
+
+
+async def test_offline_keeps_last_data(
+    hass: HomeAssistant,
+    site: FakeSite,
+    setup_integration: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    coordinator = setup_integration.runtime_data
+    balance = _state(hass, "_balance")
+    site.valid_sessions.clear()
+    await _tick(hass, freezer)
+    assert setup_integration.state is ConfigEntryState.LOADED
+    assert coordinator.offline
+    assert coordinator.update_interval == OFFLINE_SCAN_INTERVAL
+    assert len(_reauth_flows(hass)) == 1
+    assert _state(hass, "_balance") == balance
+    assert _state(hass, "_estimated_balance") not in ("unavailable", "unknown")
+    # a later poll does not start a second reauth flow
+    await _tick(hass, freezer, minutes=6 * 60 + 1)
+    assert len(_reauth_flows(hass)) == 1
+
+
+async def test_offline_after_restart_uses_cached_data(
+    hass: HomeAssistant,
+    site: FakeSite,
+    setup_integration: MockConfigEntry,
+) -> None:
+    site.valid_sessions.clear()
+    assert await hass.config_entries.async_reload(setup_integration.entry_id)
+    await hass.async_block_till_done()
+    assert setup_integration.state is ConfigEntryState.LOADED
+    assert setup_integration.runtime_data.offline
+    assert len(_reauth_flows(hass)) == 1
+
+
+async def _setup_with_sso(hass: HomeAssistant, site: FakeSite, freezer: FrozenDateTimeFactory):
+    freezer.move_to(FROZEN_NOW)
+    site.valid_sso.add("kc")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="sso",
+        data={CONF_COOKIES: {SESSION: site.new_session(), "KEYCLOAK_IDENTITY": "kc"}},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _sso_requests(site: FakeSite) -> int:
+    return sum(path.endswith("/openid-connect/auth") for _, path, _ in site.requests)
+
+
+@pytest.mark.usefixtures("mock_site")
+async def test_keepalive_renews_session_through_sso(
+    hass: HomeAssistant, site: FakeSite, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_sso(hass, site, freezer)
+    assert _sso_requests(site) == 0
+    await _tick(hass, freezer, minutes=21)
+    assert _sso_requests(site) == 1
+    assert entry.runtime_data.last_keepalive is not None
+    # the new app session from the SSO callback was stored
+    assert entry.data[CONF_COOKIES][SESSION] in site.valid_sessions
+    assert entry.data[CONF_COOKIES]["KEYCLOAK_IDENTITY"] == "kc"
+
+
+@pytest.mark.usefixtures("mock_site")
+async def test_keepalive_stops_when_sso_session_ends(
+    hass: HomeAssistant,
+    site: FakeSite,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    entry = await _setup_with_sso(hass, site, freezer)
+    site.valid_sso.clear()
+    await _tick(hass, freezer, minutes=21)
+    assert "A-profiel login page" in (entry.runtime_data.keepalive_stopped or "")
+    assert "SSO keepalive stops" in caplog.text
+    # the app session still works, so polls keep succeeding and no reauth starts
+    assert not _reauth_flows(hass)
+    tried = _sso_requests(site)
+    await _tick(hass, freezer, minutes=21)
+    assert _sso_requests(site) == tried
+
+
+@pytest.mark.usefixtures("mock_site")
+async def test_keepalive_skipped_without_sso_cookies(
+    hass: HomeAssistant,
+    site: FakeSite,
+    setup_integration: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _tick(hass, freezer, minutes=21)
+    assert _sso_requests(site) == 0

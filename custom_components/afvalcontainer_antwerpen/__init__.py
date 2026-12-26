@@ -44,6 +44,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AfvalcontainerConfigEntr
     coordinator.device_id = device.id
 
     await coordinator.async_config_entry_first_refresh()
+    coordinator.async_start_keepalive()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

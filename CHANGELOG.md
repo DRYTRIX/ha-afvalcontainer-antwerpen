@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. Versions follow
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **SSO keepalive**: with the A-profiel SSO cookies pasted, the session is renewed every
+  20 minutes through a silent A-profiel login, up to A-profiel's 12 h limit (was: ~2 h).
+- **Offline mode**: when the session ends, sensors keep the data of the last sync instead
+  of becoming unavailable (also after a restart), a repair asks for new login data and the
+  site is checked every 6 hours.
+- *Estimated balance* sensor: the balance minus the average emptying cost per day since the
+  last sync. *Last sync* sensor (diagnostic) with an `offline` attribute.
+- README: weekly "paste new login data" reminder automation.
+
+### Fixed
+- "Could not reach afvalcontainer.antwerpen.be:" no longer has an empty reason on a timeout.
+- After a restart, the session-loss warning shows the real "Last successful update"
+  instead of "unknown".
+
+### Changed
+- When silent SSO fails, the warning and the diagnostics say where the flow ended
+  (A-profiel login page or `/login`) and which SSO cookies were available (names only).
+
 ## [0.1.2] - 2026-11-20
 
 ### Added

@@ -110,6 +110,12 @@
       },
       "container_weight_this_year": {
         "name": "Gewicht dit jaar {container}"
+      },
+      "estimated_balance": {
+        "name": "Geschat saldo"
+      },
+      "last_sync": {
+        "name": "Laatste synchronisatie"
       }
     },
     "binary_sensor": {

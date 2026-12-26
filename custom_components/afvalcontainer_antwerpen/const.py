@@ -19,17 +19,27 @@ CONFIGURATION_URL: Final = BALANCE_URL
 CONF_COOKIES: Final = "cookies"
 CONF_INERTIA_VERSION: Final = "inertia_version"
 CONF_LOGGED_IN_AT: Final = "logged_in_at"
+CONF_LAST_SUCCESS: Final = "last_success"
 # Config flow field
 CONF_LOGIN_DATA: Final = "login_data"
 # Options
 CONF_SCAN_INTERVAL: Final = "scan_interval"
 CONF_LOW_BALANCE_THRESHOLD: Final = "low_balance_threshold"
 
-# Polling: must stay below the 2 h sliding session lifetime to keep it alive.
+# Polling interval in minutes.
 DEFAULT_SCAN_INTERVAL: Final = 30
 MIN_SCAN_INTERVAL: Final = 10
 MAX_SCAN_INTERVAL: Final = 90
 CONTAINERS_REFRESH_INTERVAL: Final = timedelta(hours=24)
+# Silent SSO keepalive. The app session ends after ~2 h whatever we poll, but a
+# silent SSO starts a new one for as long as the A-profiel (Keycloak) session
+# lives. Keycloak also ends that session after an idle time that is not visible
+# from outside (its default is 30 min), so touch it more often than that. The
+# hard cap is KEYCLOAK_SESSION's Max-Age: 12 h after the login.
+SSO_KEEPALIVE_INTERVAL: Final = timedelta(minutes=20)
+# Offline mode: once the session is gone the last data stays visible (with an
+# estimated balance); polling slows down until new login data is pasted.
+OFFLINE_SCAN_INTERVAL: Final = timedelta(hours=6)
 
 EVENT_NEW_EMPTYING: Final = f"{DOMAIN}_new_emptying"
 EVENT_NEW_TOPUP: Final = f"{DOMAIN}_new_topup"
