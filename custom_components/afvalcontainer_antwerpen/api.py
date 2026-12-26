@@ -14,11 +14,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import hashlib
 import html
 from http.cookies import SimpleCookie
 import ipaddress
+from itertools import pairwise
 import json
 import logging
 import re
@@ -125,6 +126,11 @@ class ServerError(CannotConnectError):
 
 class ParseError(AfvalcontainerError):
     """The page could not be understood."""
+
+
+def _describe(err: BaseException) -> str:
+    """Return a non-empty reason (a timeout's ``str()`` is empty)."""
+    return str(err) or type(err).__name__
 
 
 # --------------------------------------------------------------------------- #
@@ -396,6 +402,177 @@ class BalanceData:
         """Rows of one service type, newest first."""
         return [row for row in self.history if row.service == service]
 
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-serialisable representation (for the offline cache)."""
+        return {
+            "current_amount": self.current_amount,
+            "minimum_amount": self.minimum_amount,
+            "invoices_url": self.invoices_url,
+            "features": self.features,
+            "history": [row.as_dict() for row in self.history],
+            "account": {
+                "account_id": self.account.account_id,
+                "first_name": self.account.first_name,
+            },
+            "containers": {
+                number: {"fraction": info.fraction, "volume": info.volume}
+                for number, info in self.containers.items()
+            },
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> BalanceData:
+        """Rebuild data stored with :meth:`as_dict`."""
+        account = data.get("account") or {}
+        return cls(
+            current_amount=data.get("current_amount"),
+            minimum_amount=data.get("minimum_amount"),
+            invoices_url=data.get("invoices_url"),
+            features=dict(data.get("features") or {}),
+            history=[
+                HistoryRow(
+                    id=str(row["id"]),
+                    date=date.fromisoformat(row["date"]) if row.get("date") else None,
+                    service=row.get("service") or SERVICE_OTHER,
+                    service_label=row.get("service_label"),
+                    weight_kg=row.get("weight_kg"),
+                    amount_eur=row.get("amount_eur"),
+                    container=row.get("container"),
+                    location=row.get("location"),
+                    order_id=row.get("order_id"),
+                )
+                for row in data.get("history") or []
+            ],
+            account=AccountInfo(account.get("account_id"), account.get("first_name")),
+            containers={
+                number: ContainerInfo(number, info.get("fraction"), info.get("volume"))
+                for number, info in (data.get("containers") or {}).items()
+            },
+        )
+
+
+def daily_spend(history: Iterable[HistoryRow], today: date, days: int = 182) -> float | None:
+    """Average emptying cost per day over the last ``days`` days.
+
+    Returns None when there is no emptying in that window to learn from.
+    """
+    start = today - timedelta(days=days)
+    costs = sorted(
+        (row.date, row.cost_eur)
+        for row in history
+        if row.cost_eur is not None and row.date is not None and row.date <= today
+    )
+    in_window = [(day, cost) for day, cost in costs if day > start]
+    if not in_window:
+        return None
+    if len(costs) > len(in_window):  # the history covers the whole window
+        return sum(cost for _, cost in in_window) / days
+    # Shorter history: spread the costs after the first emptying over the time
+    # since it (n emptyings span n - 1 intervals); a lone or very recent
+    # emptying is spread over at least four weeks.
+    span = (today - in_window[0][0]).days
+    if len(in_window) == 1 or span < 28:
+        return sum(cost for _, cost in in_window) / max(span, 28)
+    return sum(cost for _, cost in in_window[1:]) / span
+
+
+@dataclass(frozen=True, slots=True)
+class Estimate:
+    """Balance estimate for a day after the last sync."""
+
+    value: float | None
+    daily_spend: float | None
+    # Emptyings expected since the sync: (container, date, cost), oldest first.
+    expected: tuple[tuple[str | None, date, float], ...] = ()
+    method: str = "none"  # none | pattern | average
+
+
+# A container needs this many emptyings before its rhythm is trusted.
+_MIN_PATTERN_ROWS: Final = 3
+_PATTERN_ROWS: Final = 10
+_COST_ROWS: Final = 6
+
+
+def _container_pattern(rows: list[HistoryRow]) -> tuple[date, int, float] | None:
+    """Return (last emptying, typical gap in days, typical cost) or None.
+
+    ``rows`` are one container's emptyings with a date and a cost, newest first.
+    """
+    recent = rows[:_PATTERN_ROWS]
+    if len(recent) < _MIN_PATTERN_ROWS:
+        return None
+    gaps = sorted(
+        (newer.date - older.date).days  # type: ignore[operator]
+        for newer, older in pairwise(recent)
+    )
+    gap = gaps[len(gaps) // 2]  # median: one skipped week does not skew it
+    if gap < 1:
+        return None
+    costs = [row.cost_eur for row in recent[:_COST_ROWS] if row.cost_eur is not None]
+    return recent[0].date, gap, sum(costs) / len(costs)  # type: ignore[return-value]
+
+
+def expected_emptyings(
+    history: Iterable[HistoryRow], synced_on: date, today: date
+) -> tuple[list[tuple[str | None, date, float]], bool]:
+    """Return the emptyings expected in (synced_on, today] from each container's rhythm.
+
+    Returns the expected emptyings and whether every container that was emptied
+    in the last year has a usable rhythm (if not, the caller falls back to the
+    daily average).
+    """
+    year_ago = synced_on - timedelta(days=365)
+    per_container: dict[str | None, list[HistoryRow]] = {}
+    for row in sorted(
+        (r for r in history if r.cost_eur is not None and r.date and r.date <= synced_on),
+        key=lambda r: r.date,  # type: ignore[arg-type,return-value]
+        reverse=True,
+    ):
+        per_container.setdefault(row.container, []).append(row)
+    expected: list[tuple[str | None, date, float]] = []
+    complete = bool(per_container)
+    for container, rows in per_container.items():
+        if rows[0].date < year_ago:  # type: ignore[operator]
+            continue  # no longer in use
+        pattern = _container_pattern(rows)
+        if pattern is None:
+            complete = False
+            continue
+        last, gap, cost = pattern
+        if (synced_on - last).days > 3 * gap:
+            continue  # several emptyings missed: no longer in use (or put out rarely)
+        step = timedelta(days=gap)
+        due = last + step
+        while due <= synced_on:  # missed slots before the sync: the rhythm goes on
+            due += step
+        while due <= today:
+            expected.append((container, due, cost))
+            due += step
+    expected.sort(key=lambda item: item[1])
+    return expected, complete
+
+
+def estimate_balance(data: BalanceData, synced_on: date, today: date) -> Estimate:
+    """Estimate the balance on ``today``, given data synced on ``synced_on``.
+
+    Uses each container's emptying rhythm when the history allows it, so the
+    estimate steps down on the days an emptying is likely; otherwise subtracts
+    the average daily spend.
+    """
+    spend = daily_spend(data.history, synced_on)
+    if data.current_amount is None:
+        return Estimate(None, spend)
+    if today <= synced_on:
+        return Estimate(data.current_amount, spend)
+    expected, complete = expected_emptyings(data.history, synced_on, today)
+    if complete:
+        value = data.current_amount - sum(cost for _, _, cost in expected)
+        return Estimate(round(value, 2), spend, tuple(expected), "pattern")
+    if spend is None:
+        return Estimate(data.current_amount, None)
+    value = data.current_amount - spend * (today - synced_on).days
+    return Estimate(round(value, 2), spend, (), "average")
+
 
 # --------------------------------------------------------------------------- #
 # Page parsing
@@ -626,8 +803,12 @@ class AfvalcontainerClient:
         self._sso = URL(self._endpoints.sso_url)
         self._timeout = aiohttp.ClientTimeout(total=timeout)
         self.inertia_version = inertia_version
-        # Outcome of the last silent SSO attempt: None, "succeeded" or "failed".
+        # Outcome of the last silent SSO attempt: None, "succeeded" or "failed",
+        # and why it failed (no cookie values, no query strings).
         self.last_sso_result: str | None = None
+        self.last_sso_detail: str | None = None
+        # Number of times a silent SSO re-login rescued a poll.
+        self.sso_relogins = 0
         if cookies:
             self.set_cookies(cookies)
 
@@ -676,6 +857,8 @@ class AfvalcontainerClient:
                 self.last_sso_result = "failed"
                 raise
             self.last_sso_result = "succeeded"
+            self.sso_relogins += 1
+            self.last_sso_detail = None
             _LOGGER.info("Session expired; logged in again through the A-profiel SSO")
             page = await self._async_get_page(BALANCE_PATH, BALANCE_COMPONENT)
         return parse_balance_page(page)
@@ -705,8 +888,10 @@ class AfvalcontainerClient:
     async def async_try_sso(self) -> bool:
         """Try to create a new app session through the A-profiel SSO without a password.
 
-        Returns False when the flow ends on the SSO login page.
+        Returns False when the flow ends on the SSO login page. The reason is
+        kept in :attr:`last_sso_detail`.
         """
+        sso_cookies = sorted(name for name in self.export_cookies() if name in SSO_COOKIES)
         url = self._base.join(URL(SSO_REDIRECT_PATH))
         try:
             async with self._session.get(
@@ -719,14 +904,20 @@ class AfvalcontainerClient:
                 await resp.read()
                 status, final = resp.status, resp.url
         except aiohttp.TooManyRedirects:
+            self.last_sso_detail = "too many redirects"
             return False
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnectError(str(err)) from err
+            raise CannotConnectError(_describe(err)) from err
         if status >= 500:
             raise ServerError(f"SSO returned HTTP {status}")
         on_sso_page = "/protocol/openid-connect/" in final.path or "/login-actions/" in final.path
         if on_sso_page or final.path.rstrip("/") == LOGIN_PATH or status >= 400:
-            _LOGGER.debug("Silent SSO re-login did not succeed (HTTP %s)", status)
+            where = "the A-profiel login page" if on_sso_page else final.path or "/"
+            available = ", ".join(sso_cookies) if sso_cookies else "none"
+            self.last_sso_detail = (
+                f"ended on {where} (HTTP {status}); SSO cookies available: {available}"
+            )
+            _LOGGER.debug("Silent SSO re-login did not succeed: %s", self.last_sso_detail)
             return False
         return True
 
@@ -787,7 +978,7 @@ class AfvalcontainerClient:
                 text = await resp.text()
                 is_json = bool(resp.headers.get("X-Inertia")) or resp.content_type.endswith("json")
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnectError(str(err)) from err
+            raise CannotConnectError(_describe(err)) from err
         if not is_json:
             return parse_inertia_html(text)
         try:
@@ -821,7 +1012,7 @@ class AfvalcontainerClient:
         except aiohttp.TooManyRedirects as err:
             raise NotLoggedInError("Too many redirects") from err
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise CannotConnectError(str(err)) from err
+            raise CannotConnectError(_describe(err)) from err
         return parse_inertia_html(text)
 
     def _is_login_url(self, url: URL) -> bool:

@@ -110,6 +110,15 @@
       },
       "container_weight_this_year": {
         "name": "Weight this year {container}"
+      },
+      "estimated_balance": {
+        "name": "Estimated balance"
+      },
+      "last_sync": {
+        "name": "Last sync"
+      },
+      "login_valid_until": {
+        "name": "Login valid until"
       }
     },
     "binary_sensor": {
@@ -135,6 +144,12 @@
     },
     "parse_error": {
       "message": "Could not read the balance page (the website may have changed): {error}"
+    }
+  },
+  "issues": {
+    "session_ended": {
+      "title": "Login ended after {lasted}",
+      "description": "The website login ended after {lasted}. A login lasts at most about {limit} hours: the website ends its own session after about 2 hours, and with the A-profiel SSO cookies pasted the integration renews it until A-profiel ends the login 12 hours after your itsme/eID login. Nothing is broken: the sensors keep the data of the last sync and *Estimated balance* keeps counting down. Paste new login data (re-authenticate) when it suits you."
     }
   }
 }

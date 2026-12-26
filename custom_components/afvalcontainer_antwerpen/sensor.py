@@ -216,6 +216,9 @@ async def async_setup_entry(
         [
             *(AfvalcontainerSensor(coordinator, description) for description in SENSORS),
             AfvalcontainerHistorySensor(coordinator),
+            EstimatedBalanceSensor(coordinator),
+            LastSyncSensor(coordinator),
+            LoginValidUntilSensor(coordinator),
         ]
     )
 
@@ -370,3 +373,86 @@ class ContainerWeightThisYearSensor(_ContainerSensor):
     def last_reset(self) -> datetime:
         """Start of the year."""
         return _start_of_year()
+
+
+class EstimatedBalanceSensor(AfvalcontainerEntity, SensorEntity):
+    """Balance now: the real one while logged in, an estimate while offline.
+
+    The estimate follows each container's emptying rhythm (cost subtracted on
+    the days an emptying is due) or, with too little history, subtracts the
+    average cost per day since the last sync.
+    """
+
+    _attr_translation_key = "estimated_balance"
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = CURRENCY_EURO
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator: AfvalcontainerCoordinator) -> None:
+        """Initialise the sensor."""
+        super().__init__(coordinator, "estimated_balance")
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the (estimated) balance."""
+        return self.coordinator.balance_now()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Explain how the value was made."""
+        estimate = self.coordinator.estimate() if self.coordinator.offline else None
+        spend = estimate.daily_spend if estimate else None
+        return {
+            "estimated": self.coordinator.offline,
+            "synced_at": self.coordinator.last_success,
+            "method": estimate.method if estimate else None,
+            "expected_emptyings": [
+                {"container": container, "date": day.isoformat(), "cost_eur": round(cost, 2)}
+                for container, day, cost in (estimate.expected if estimate else ())
+            ],
+            "daily_spend": round(spend, 3) if spend is not None else None,
+        }
+
+
+class LastSyncSensor(AfvalcontainerEntity, SensorEntity):
+    """When the data was last fetched from the site (to remind about a new login)."""
+
+    _attr_translation_key = "last_sync"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: AfvalcontainerCoordinator) -> None:
+        """Initialise the sensor."""
+        super().__init__(coordinator, "last_sync")
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the time of the last successful update."""
+        return self.coordinator.last_success
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Whether the session is gone (new login data needed)."""
+        return {"offline": self.coordinator.offline}
+
+
+class LoginValidUntilSensor(AfvalcontainerEntity, SensorEntity):
+    """Latest moment the pasted login can last (12 h with SSO cookies, else ~2 h)."""
+
+    _attr_translation_key = "login_valid_until"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: AfvalcontainerCoordinator) -> None:
+        """Initialise the sensor."""
+        super().__init__(coordinator, "login_valid_until")
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the end of the login (None while offline or when unknown)."""
+        return None if self.coordinator.offline else self.coordinator.login_valid_until()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Whether the session can be renewed through the A-profiel SSO."""
+        return {"sso_keepalive": self.coordinator.can_renew()}

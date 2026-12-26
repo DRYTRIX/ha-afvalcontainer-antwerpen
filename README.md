@@ -148,7 +148,10 @@ Entity IDs start with `sensor.afvalcontainer_antwerpen_<first name>_…`.
 |---|---|---|---|
 | Balance | sensor (monetary, total) | € | Attribute `invoices_url`: where you top up / see payments |
 | Minimum balance | sensor (diagnostic) | € | Minimum required by the city |
-| Low balance | binary sensor (problem) | | On when balance < threshold; attributes `threshold`, `balance` |
+| Estimated balance | sensor (monetary) | € | Equals *Balance* while logged in; while [offline](#when-the-session-ends) it follows each container's emptying rhythm (the usual cost is subtracted on the days an emptying is due), or with less than 3 emptyings per container the average cost per day. Attributes `estimated`, `synced_at`, `method`, `expected_emptyings`, `daily_spend` |
+| Last sync | sensor (timestamp, diagnostic) | | Last time data was fetched from the site; attribute `offline` |
+| Login valid until | sensor (timestamp, diagnostic) | | Latest end of the current login: 12 h after the paste with the A-profiel SSO cookies, otherwise 2 h; attribute `sso_keepalive` |
+| Low balance | binary sensor (problem) | | On when balance < threshold (the estimated balance while offline); attributes `threshold`, `balance`, `estimated` |
 | Last emptying | sensor (timestamp) | | Local midnight of the emptying date; attributes `weight_kg`, `cost_eur`, `container` |
 | Last emptying weight | sensor (weight) | kg | |
 | Last emptying cost | sensor (monetary) | € | |
@@ -242,32 +245,64 @@ cards:
     days_to_show: 90
 ```
 
+### Remind me to paste new login data
+
+While the session is gone the sensors keep the data of the last sync. This reminds you once
+a week; tapping the notification opens the page where you copy fresh login data.
+
+```yaml
+alias: Afvalcontainer opnieuw aanmelden
+triggers:
+  - trigger: time
+    at: "19:00:00"
+conditions:
+  - condition: time
+    weekday: sun
+  - condition: template
+    value_template: >
+      {{ state_attr('sensor.afvalcontainer_antwerpen_jan_last_sync', 'offline') }}
+actions:
+  - action: notify.mobile_app_my_phone
+    data:
+      title: Afvalcontainer
+      message: >
+        Laatste synchronisatie
+        {{ relative_time(states('sensor.afvalcontainer_antwerpen_jan_last_sync') | as_datetime) }}
+        geleden. Geschat saldo: € {{ states('sensor.afvalcontainer_antwerpen_jan_estimated_balance') }}.
+      data:
+        url: https://afvalcontainer.antwerpen.be/mijn-containers/saldo
+        clickAction: https://afvalcontainer.antwerpen.be/mijn-containers/saldo
+```
+
 ## Troubleshooting
 
 **"Re-authentication required"**: the website session ended. Click **Reconfigure** /
 **Re-authenticate** in the repair or on the integration, and paste fresh login data the same
 way as during setup.
 
-**How often will I need to re-paste?** The website session lasts 2 hours and is extended on
-every update, so as long as Home Assistant keeps running it stays alive. You'll need to
-re-paste when:
+<a id="when-the-session-ends"></a>
+**How often will I need to re-paste?** A login can't last forever; these are the limits
+measured on the site (December 2026):
 
-- Home Assistant was **off or offline for more than ~2 hours** (updates, power cut),
-- the website itself ended the session (logout, maintenance, site changes),
-- you clicked **Afmelden** (log out) on the website: logging out also kills the session HA uses.
-  Just close the tab instead.
+- the website session itself ends **about 2 hours** after login, however often it is used;
+- with the **A-profiel SSO cookies** pasted too (`KEYCLOAK_IDENTITY`, `KEYCLOAK_SESSION`,
+  see [Get your login data](#get-your-login-data)), the integration renews that session every
+  20 minutes through a silent A-profiel login. This works until A-profiel's own limit,
+  **12 hours** after you logged in with itsme/eID.
 
-Before asking you, the integration tries a silent re-login through the A-profiel SSO. That
-only works if you pasted the SSO cookies too and that SSO session is still valid, which is
-usually not the case after a long outage.
+After that the integration goes **offline** instead of failing: all sensors keep the data of
+the last sync, *Estimated balance* keeps counting down, a repair asks for new login data and
+the site is only checked every 6 hours. Paste fresh login data whenever it suits you (for
+example after the [weekly reminder](#remind-me-to-paste-new-login-data)); there is no data
+loss, because the site keeps the full history.
 
-**The session ends overnight although HA kept running?** Then the website (or A-profiel)
-probably caps how long a login lasts, no matter how often it is used. Every time the session
-ends, the log has a warning like
-`Session is no longer valid (HTTP 401; silent SSO failed). Last successful update: 0h 30m ago.
-Login data pasted: 9h 41m ago`. If *last successful update* is short, the site ended the
-session; if it is longer than 2 hours, HA or the site was unreachable for that long. Please add
-that line to an issue (it contains no personal data) so the limit can be documented.
+Clicking **Afmelden** (log out) on the website also ends the session HA uses; just close the
+tab instead.
+
+Each time the session ends, the log has a line like
+`Session is no longer valid (HTTP 401; silent SSO failed: ended on the A-profiel login page
+(HTTP 200); SSO cookies available: none). Last successful update: 0h 30m ago. Login data
+pasted: 2h 00m ago`. Adding that line to an issue helps (it contains no personal data).
 
 **"No afvalcontainer session cookie found"**: you copied a different request or weren't
 logged in. Copy the **saldo** request from the Network tab after the balance is visible.
