@@ -15,6 +15,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -34,6 +35,7 @@ from .api import (
 )
 from .const import (
     CONF_COOKIES,
+    CONF_ENABLE_CENSUS,
     CONF_INERTIA_VERSION,
     CONF_LOGGED_IN_AT,
     CONF_LOGIN_DATA,
@@ -52,6 +54,10 @@ from .login_sync import webhook_url
 
 LOGIN_SCHEMA = vol.Schema(
     {vol.Required(CONF_LOGIN_DATA): TextSelector(TextSelectorConfig(multiline=True))}
+)
+# A new entry also shows the census choice; logging in again does not.
+SETUP_SCHEMA = LOGIN_SCHEMA.extend(
+    {vol.Required(CONF_ENABLE_CENSUS, default=True): BooleanSelector()}
 )
 PLACEHOLDERS = {"url": CONFIGURATION_URL}
 
@@ -143,16 +149,24 @@ class AfvalcontainerConfigFlow(ConfigFlow, domain=DOMAIN):
                     LOGGER.error("Logged in, but the page contains no account identifier")
                     errors["base"] = "unknown"
                 else:
-                    return await self._async_finish(login)
+                    return await self._async_finish(
+                        login, census=bool(user_input.get(CONF_ENABLE_CENSUS, False))
+                    )
 
         return self.async_show_form(
             step_id=step_id,
-            data_schema=LOGIN_SCHEMA,
+            data_schema=self.add_suggested_values_to_schema(
+                SETUP_SCHEMA if step_id == "auth" else LOGIN_SCHEMA,
+                # Keep an unticked box unticked when the login has to be pasted again.
+                {CONF_ENABLE_CENSUS: user_input[CONF_ENABLE_CENSUS]}
+                if user_input and CONF_ENABLE_CENSUS in user_input
+                else None,
+            ),
             errors=errors,
             description_placeholders=PLACEHOLDERS,
         )
 
-    async def _async_finish(self, login: ValidatedLogin) -> ConfigFlowResult:
+    async def _async_finish(self, login: ValidatedLogin, *, census: bool) -> ConfigFlowResult:
         await self.async_set_unique_id(login.data.account.account_id)
         data = {
             CONF_COOKIES: login.cookies,
@@ -171,12 +185,12 @@ class AfvalcontainerConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(
             title=entry_title(login.data),
             data=data,
-            options={CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL},
+            options={CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL, CONF_ENABLE_CENSUS: census},
         )
 
 
 class OptionsFlowHandler(OptionsFlowWithReload):
-    """Options: poll interval and low-balance threshold."""
+    """Options: poll interval, low-balance threshold and the install census."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Manage the options."""
@@ -203,6 +217,7 @@ class OptionsFlowHandler(OptionsFlowWithReload):
                         unit_of_measurement="€",
                     )
                 ),
+                vol.Required(CONF_ENABLE_CENSUS, default=False): BooleanSelector(),
             }
         )
         minimum = None

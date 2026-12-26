@@ -5,6 +5,7 @@
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![Validate](https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/actions/workflows/validate.yml/badge.svg)](https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/actions/workflows/validate.yml)
 [![Tests](https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/actions/workflows/tests.yml/badge.svg)](https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/actions/workflows/tests.yml)
+[![Website](https://img.shields.io/badge/Website-homeassistant.drytrix.com-156AAE.svg)](https://homeassistant.drytrix.com/nl/afvalcontainer-antwerpen)
 
 Shows the **diftar balance** and **emptying history** of your weighed residual-waste
 container(s) from [afvalcontainer.antwerpen.be](https://afvalcontainer.antwerpen.be/mijn-containers/saldo)
@@ -146,6 +147,7 @@ Home Assistant checks them against the site and accepts them only for the same a
 |---|---|---|
 | Update interval | 30 min | 10–90 min. Polling also keeps the 2-hour website session alive, so the maximum is 90. |
 | Low balance threshold | site minimum | Empty = use the minimum balance from the site (e.g. € 5). Set e.g. € 10 to be warned earlier. |
+| Share anonymous usage statistics | on for new entries | One small message a day, see [Privacy](#privacy). Off for entries that already existed. |
 
 **Reconfigure** (⋮ menu) lets you paste new login data at any time.
 
@@ -342,17 +344,48 @@ with the [diagnostics](#privacy) file attached.
   (`.storage/core.config_entries`), like the credentials of any other integration.
   Only the needed cookies are kept.
 - Home Assistant only talks to `afvalcontainer.antwerpen.be` (and, for the silent re-login,
-  `authentication.antwerpen.be`). **Nothing is sent anywhere else**, and the integration only
-  reads pages (no `POST` requests, no payments, no changes to your account).
+  `authentication.antwerpen.be`), and the integration only reads pages there (no `POST`
+  requests, no payments, no changes to your account). The one exception is the anonymous
+  install census below, which you can turn off.
 - The account is identified by a one-way hash of your e-mail address. The address itself is
   not stored.
 - **Download diagnostics** redacts cookies, names, e-mail, phone, addresses, container
   numbers and order IDs, so the file is safe to attach to an issue.
 
+### Anonymous install census
+
+So the maintainer can see roughly how many people use the integration, and on which versions,
+it sends one small message a day to `https://analytics.timetracker.drytrix.com/v1/ping`. The
+choice is on the setup form (ticked) and under *Configure*. Entries made before this existed
+send nothing until you tick it there.
+
+| Sent | Example |
+|---|---|
+| Random id, made in your Home Assistant, not linked to your account | `3f0c…` |
+| Event | `first_seen`, `heartbeat`, `upgraded`, `goodbye` |
+| Integration version, Home Assistant version | `0.4.0`, `2026.12` |
+| System, processor type, language | `Linux`, `aarch64`, `nl` |
+| Number of containers, coarse | `0`, `1`, `2`, `3+` |
+| Login state | `active`, `offline` |
+| Options in use | `low_balance_threshold`, `sso_keepalive` |
+
+**Never sent**: cookies, name, e-mail, address, container numbers, balance, emptyings,
+payments. Turning it off, or deleting the integration, sends one `goodbye` and then nothing.
+
+The receiver looks up your country from the IP address of the message, on the server itself,
+and stores only the country. The IP address is not stored.
+
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). `scripts/develop --fake` runs a dev Home Assistant
 against a local fake of the website, so you don't need an account.
+
+## More Home Assistant integrations
+
+- [Jullix](https://homeassistant.drytrix.com/jullix): solar, battery, grid and EV charger data from your Jullix energy system.
+- [Jullix Smappee Connector](https://homeassistant.drytrix.com/jullix-smappee-connector): let Jullix EMS steer a Smappee EV charger.
+
+All of them, with install guides in English, Dutch and French: [homeassistant.drytrix.com](https://homeassistant.drytrix.com/).
 
 ## License
 
