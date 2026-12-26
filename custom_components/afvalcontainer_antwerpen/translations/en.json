@@ -10,7 +10,7 @@
         },
         "data_description": {
           "login_data": "The copied cURL command, Cookie header or cookie export.",
-          "enable_census": "Sends the integration version, Home Assistant version, language and number of containers (0, 1, 2 or 3+) to the maintainer once a day. Never your account, balance, address or container numbers."
+          "enable_census": "Sends the integration version, Home Assistant version, language and number of containers (0, 1, 2 or 3+) to the maintainer once a day. The server also notes your country, not your IP address. Never your account, balance, address or container numbers."
         }
       },
       "reauth_confirm": {
@@ -60,7 +60,7 @@
         "data_description": {
           "scan_interval": "Minutes between updates (10-90).",
           "low_balance_threshold": "The low balance sensor turns on below this amount.",
-          "enable_census": "Sends the integration version, Home Assistant version, language and number of containers (0, 1, 2 or 3+) to the maintainer once a day. Never your account, balance, address or container numbers."
+          "enable_census": "Sends the integration version, Home Assistant version, language and number of containers (0, 1, 2 or 3+) to the maintainer once a day. The server also notes your country, not your IP address. Never your account, balance, address or container numbers."
         }
       }
     }

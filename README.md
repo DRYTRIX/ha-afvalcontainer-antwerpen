@@ -371,6 +371,9 @@ send nothing until you tick it there.
 **Never sent**: cookies, name, e-mail, address, container numbers, balance, emptyings,
 payments. Turning it off, or deleting the integration, sends one `goodbye` and then nothing.
 
+The receiver looks up your country from the IP address of the message, on the server itself,
+and stores only the country. The IP address is not stored.
+
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). `scripts/develop --fake` runs a dev Home Assistant

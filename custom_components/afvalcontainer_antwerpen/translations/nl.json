@@ -10,7 +10,7 @@
         },
         "data_description": {
           "login_data": "Het gekopieerde cURL-commando, de Cookie-header of de cookie-export.",
-          "enable_census": "Stuurt één keer per dag de versie van de integratie en van Home Assistant, de taal en het aantal containers (0, 1, 2 of 3+) naar de ontwikkelaar. Nooit je account, saldo, adres of containernummers."
+          "enable_census": "Stuurt één keer per dag de versie van de integratie en van Home Assistant, de taal en het aantal containers (0, 1, 2 of 3+) naar de ontwikkelaar. De server noteert ook je land, niet je IP-adres. Nooit je account, saldo, adres of containernummers."
         }
       },
       "reauth_confirm": {
@@ -60,7 +60,7 @@
         "data_description": {
           "scan_interval": "Minuten tussen updates (10-90).",
           "low_balance_threshold": "De sensor laag saldo gaat aan onder dit bedrag.",
-          "enable_census": "Stuurt één keer per dag de versie van de integratie en van Home Assistant, de taal en het aantal containers (0, 1, 2 of 3+) naar de ontwikkelaar. Nooit je account, saldo, adres of containernummers."
+          "enable_census": "Stuurt één keer per dag de versie van de integratie en van Home Assistant, de taal en het aantal containers (0, 1, 2 of 3+) naar de ontwikkelaar. De server noteert ook je land, niet je IP-adres. Nooit je account, saldo, adres of containernummers."
         }
       }
     }
