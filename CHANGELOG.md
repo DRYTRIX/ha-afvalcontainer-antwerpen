@@ -6,6 +6,10 @@ All notable changes to this project are documented here. Versions follow
 ## [Unreleased]
 
 ### Added
+- **Login sync**: a webhook (URL under *Configure*) and a companion browser extension
+  (`browser-extension/`, Chrome/Edge/Brave/Firefox) that sends a new login to Home
+  Assistant right after you log in on the site. The cookies are checked against the site
+  and only accepted for the same account.
 - *Emptyings* calendar: past emptyings with weight and cost, plus expected emptyings for
   the next 120 days from each container's rhythm.
 - Long-term statistics `…_emptying_weight` and `…_emptying_cost`, with each emptying on its

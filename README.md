@@ -26,6 +26,7 @@ Setup happens entirely in the UI. No YAML is needed.
 - [What you get](#what-you-get)
 - [Installation](#installation)
 - [Get your login data](#get-your-login-data)
+  ([or let the browser extension do it](#automatic-browser-extension-no-more-copying))
 - [Configuration](#configuration)
 - [Entities](#entities)
 - [Events and automations](#events-and-automations)
@@ -128,6 +129,14 @@ Whatever you paste, the integration keeps only `afvalcontainers-antwerpen-sessio
 A-profiel SSO cookies (`dgp.auth.ssokey`, `KEYCLOAK_*`, `AUTH_SESSION_ID`). Everything else is thrown away before anything is stored.
 
 ![Setup step](docs/screenshots/config-flow.png)
+
+### Automatic: browser extension (no more copying)
+
+After the first setup, the [browser extension](browser-extension/README.md) in this repository
+can send every new login to Home Assistant for you: you log in on afvalcontainer.antwerpen.be
+with itsme as usual, and half a minute later Home Assistant is logged in again. It reads only
+the cookies listed above and sends them only to the webhook URL shown under **Configure**;
+Home Assistant checks them against the site and accepts them only for the same account.
 
 ## Configuration
 

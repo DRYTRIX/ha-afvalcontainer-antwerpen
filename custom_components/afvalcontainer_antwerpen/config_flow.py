@@ -48,6 +48,7 @@ from .const import (
     get_endpoints,
 )
 from .coordinator import AfvalcontainerConfigEntry
+from .login_sync import webhook_url
 
 LOGIN_SCHEMA = vol.Schema(
     {vol.Required(CONF_LOGIN_DATA): TextSelector(TextSelectorConfig(multiline=True))}
@@ -212,6 +213,7 @@ class OptionsFlowHandler(OptionsFlowWithReload):
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(schema, self.config_entry.options),
             description_placeholders={
-                "minimum": "-" if minimum is None else f"{minimum:.2f}".replace(".", ",")
+                "minimum": "-" if minimum is None else f"{minimum:.2f}".replace(".", ","),
+                "webhook_url": webhook_url(self.hass, self.config_entry),
             },
         )
