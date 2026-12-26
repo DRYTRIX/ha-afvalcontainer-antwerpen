@@ -5,6 +5,7 @@
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![Validate](https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/actions/workflows/validate.yml/badge.svg)](https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/actions/workflows/validate.yml)
 [![Tests](https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/actions/workflows/tests.yml/badge.svg)](https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/actions/workflows/tests.yml)
+[![Website](https://img.shields.io/badge/Website-homeassistant.drytrix.com-156AAE.svg)](https://homeassistant.drytrix.com/nl/afvalcontainer-antwerpen)
 
 Shows the **diftar balance** and **emptying history** of your weighed residual-waste
 container(s) from [afvalcontainer.antwerpen.be](https://afvalcontainer.antwerpen.be/mijn-containers/saldo)
@@ -330,6 +331,13 @@ with the [diagnostics](#privacy) file attached.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). `scripts/develop --fake` runs a dev Home Assistant
 against a local fake of the website, so you don't need an account.
+
+## More Home Assistant integrations
+
+- [Jullix](https://homeassistant.drytrix.com/jullix): solar, battery, grid and EV charger data from your Jullix energy system.
+- [Jullix Smappee Connector](https://homeassistant.drytrix.com/jullix-smappee-connector): let Jullix EMS steer a Smappee EV charger.
+
+All of them, with install guides in English, Dutch and French: [homeassistant.drytrix.com](https://homeassistant.drytrix.com/).
 
 ## License
 
