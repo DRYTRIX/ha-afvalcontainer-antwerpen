@@ -5,10 +5,12 @@
         "title": "Koppel je account",
         "description": "1. Meld je aan op [afvalcontainer.antwerpen.be]({url}) en open **Saldo**.\n2. Druk op **F12** → tabblad **Netwerk** → herlaad de pagina (**F5**).\n3. Klik met de rechtermuisknop op het eerste verzoek (**saldo**) → **Kopiëren** → **Kopiëren als cURL**.\n4. Plak het hieronder.\n\nEen gekopieerde `Cookie:`-header of een JSON-export van een cookie-extensie werkt ook. Enkel de sessiecookies worden bewaard; de rest wordt weggegooid.",
         "data": {
-          "login_data": "Plak je aanmeldgegevens"
+          "login_data": "Plak je aanmeldgegevens",
+          "enable_census": "Anonieme gebruiksstatistieken delen"
         },
         "data_description": {
-          "login_data": "Het gekopieerde cURL-commando, de Cookie-header of de cookie-export."
+          "login_data": "Het gekopieerde cURL-commando, de Cookie-header of de cookie-export.",
+          "enable_census": "Stuurt één keer per dag de versie van de integratie en van Home Assistant, de taal en het aantal containers (0, 1, 2 of 3+) naar de ontwikkelaar. Nooit je account, saldo, adres of containernummers."
         }
       },
       "reauth_confirm": {
@@ -52,11 +54,13 @@
         "description": "Laat de drempel leeg om het minimumsaldo van de site te gebruiken (nu € {minimum}).\n\n**Aanmelding synchroniseren**: plak deze URL in de browserextensie Afvalcontainer Antwerpen, zodat een nieuwe aanmelding automatisch naar Home Assistant gaat (hou ze geheim):\n\n`{webhook_url}`",
         "data": {
           "scan_interval": "Update-interval",
-          "low_balance_threshold": "Drempel laag saldo"
+          "low_balance_threshold": "Drempel laag saldo",
+          "enable_census": "Anonieme gebruiksstatistieken delen"
         },
         "data_description": {
           "scan_interval": "Minuten tussen updates (10-90).",
-          "low_balance_threshold": "De sensor laag saldo gaat aan onder dit bedrag."
+          "low_balance_threshold": "De sensor laag saldo gaat aan onder dit bedrag.",
+          "enable_census": "Stuurt één keer per dag de versie van de integratie en van Home Assistant, de taal en het aantal containers (0, 1, 2 of 3+) naar de ontwikkelaar. Nooit je account, saldo, adres of containernummers."
         }
       }
     }
