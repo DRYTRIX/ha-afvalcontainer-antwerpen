@@ -5,6 +5,18 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+### Added
+- *Emptyings* calendar: past emptyings with weight and cost, plus expected emptyings for
+  the next 120 days from each container's rhythm.
+- Long-term statistics `…_emptying_weight` and `…_emptying_cost`, with each emptying on its
+  real date (also the ones that happened while HA was offline).
+- *Projected cost this year* sensor.
+- Diagnostics: `renewals`, the number of times the login was renewed through the SSO.
+- README: how to get collection days (Recycle! app; the city has no open data for them).
+
+### Fixed
+- CI: pin `habluetooth`; 10.x broke the Home Assistant test plugin.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

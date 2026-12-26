@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .api import SERVICE_EMPTYING, SERVICE_TOPUP, BalanceData, HistoryRow
+from .api import SERVICE_EMPTYING, SERVICE_TOPUP, BalanceData, HistoryRow, daily_spend
 from .const import HISTORY_ATTRIBUTE_ROWS
 from .coordinator import AfvalcontainerConfigEntry, AfvalcontainerCoordinator
 from .entity import AfvalcontainerEntity
@@ -75,6 +75,14 @@ def _this_year(data: BalanceData, container: str | None = None) -> list[HistoryR
 def _this_month(data: BalanceData) -> list[HistoryRow]:
     today = _today()
     return emptyings(data, year=today.year, month=today.month)
+
+
+def _projected_cost_this_year(data: BalanceData) -> float:
+    """Return the costs so far this year plus the average daily spend until 31 December."""
+    today = _today()
+    spent = _sum([r.cost_eur for r in _this_year(data)])
+    spend = daily_spend(data.history, today) or 0.0
+    return round(spent + spend * (today.replace(month=12, day=31) - today).days, 2)
 
 
 def _last(rows: list[HistoryRow]) -> HistoryRow | None:
@@ -173,6 +181,14 @@ SENSORS: tuple[AfvalcontainerSensorDescription, ...] = (
         suggested_display_precision=2,
         value_fn=lambda d: _sum([r.cost_eur for r in _this_year(d)]),
         last_reset_fn=_start_of_year,
+    ),
+    AfvalcontainerSensorDescription(
+        key="projected_cost_this_year",
+        translation_key="projected_cost_this_year",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement=CURRENCY_EURO,
+        suggested_display_precision=0,
+        value_fn=_projected_cost_this_year,
     ),
     AfvalcontainerSensorDescription(
         key="cost_this_month",

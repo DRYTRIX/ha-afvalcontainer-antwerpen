@@ -119,6 +119,9 @@
       },
       "login_valid_until": {
         "name": "Login valid until"
+      },
+      "projected_cost_this_year": {
+        "name": "Projected cost this year"
       }
     },
     "binary_sensor": {
@@ -129,6 +132,11 @@
     "button": {
       "refresh": {
         "name": "Refresh"
+      }
+    },
+    "calendar": {
+      "emptyings": {
+        "name": "Emptyings"
       }
     }
   },

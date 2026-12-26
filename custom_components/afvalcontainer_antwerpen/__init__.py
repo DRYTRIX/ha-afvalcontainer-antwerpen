@@ -13,7 +13,12 @@ from .const import CONF_COOKIES, CONF_INERTIA_VERSION, DOMAIN, get_endpoints
 from .coordinator import AfvalcontainerConfigEntry, AfvalcontainerCoordinator, seen_store
 from .entity import device_info
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.CALENDAR,
+    Platform.SENSOR,
+]
 
 
 def create_session(hass: HomeAssistant, *, auto_cleanup: bool = True) -> aiohttp.ClientSession:
