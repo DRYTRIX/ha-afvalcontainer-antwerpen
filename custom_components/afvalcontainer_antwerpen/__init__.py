@@ -12,8 +12,14 @@ from .api import AfvalcontainerClient
 from .const import CONF_COOKIES, CONF_INERTIA_VERSION, DOMAIN, get_endpoints
 from .coordinator import AfvalcontainerConfigEntry, AfvalcontainerCoordinator, seen_store
 from .entity import device_info
+from .login_sync import async_setup_login_sync
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
+PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.CALENDAR,
+    Platform.SENSOR,
+]
 
 
 def create_session(hass: HomeAssistant, *, auto_cleanup: bool = True) -> aiohttp.ClientSession:
@@ -45,6 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AfvalcontainerConfigEntr
 
     await coordinator.async_config_entry_first_refresh()
     coordinator.async_start_keepalive()
+    async_setup_login_sync(hass, entry)
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

@@ -49,7 +49,7 @@
     "step": {
       "init": {
         "title": "Opties",
-        "description": "Het ophalen houdt ook de websitesessie levend (die verloopt na 2 uur zonder activiteit).\n\nLaat de drempel leeg om het minimumsaldo van de site te gebruiken (nu € {minimum}).",
+        "description": "Laat de drempel leeg om het minimumsaldo van de site te gebruiken (nu € {minimum}).\n\n**Aanmelding synchroniseren**: plak deze URL in de browserextensie Afvalcontainer Antwerpen, zodat een nieuwe aanmelding automatisch naar Home Assistant gaat (hou ze geheim):\n\n`{webhook_url}`",
         "data": {
           "scan_interval": "Update-interval",
           "low_balance_threshold": "Drempel laag saldo"
@@ -119,6 +119,9 @@
       },
       "login_valid_until": {
         "name": "Login geldig tot"
+      },
+      "projected_cost_this_year": {
+        "name": "Verwachte kosten dit jaar"
       }
     },
     "binary_sensor": {
@@ -129,6 +132,11 @@
     "button": {
       "refresh": {
         "name": "Vernieuwen"
+      }
+    },
+    "calendar": {
+      "emptyings": {
+        "name": "Ledigingen"
       }
     }
   },

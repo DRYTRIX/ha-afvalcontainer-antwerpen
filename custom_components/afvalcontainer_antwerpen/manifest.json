@@ -1,13 +1,14 @@
 {
   "domain": "afvalcontainer_antwerpen",
   "name": "Afvalcontainer Antwerpen",
+  "after_dependencies": ["recorder"],
   "codeowners": ["@evilguy4000"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["webhook"],
   "documentation": "https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/issues",
   "requirements": [],
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

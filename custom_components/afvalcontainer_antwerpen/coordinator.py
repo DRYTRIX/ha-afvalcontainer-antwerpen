@@ -52,6 +52,7 @@ from .const import (
     SSO_SESSION_MAX,
     STORAGE_VERSION,
 )
+from .statistics import async_import_statistics
 
 type AfvalcontainerConfigEntry = ConfigEntry[AfvalcontainerCoordinator]
 
@@ -120,6 +121,9 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
         self.keepalive_stopped: str | None = None
         self._keepalive_refusals = 0
         self._sso_relogins = client.sso_relogins
+        # Successful renewals of the login (keepalive or a poll's silent SSO).
+        self.renewals = 0
+        self._imported: tuple[tuple[object, ...], ...] | None = None
 
     async def _async_setup(self) -> None:
         """Load the seen history rows and the last data (shown while offline)."""
@@ -176,6 +180,7 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
             # A silent SSO worked, so the A-profiel session is alive: renewed
             # just now, and the keepalive may run again.
             self._sso_relogins = self.client.sso_relogins
+            self.renewals += 1
             self.last_keepalive = dt_util.utcnow()
             self.keepalive_stopped = None
             self._keepalive_refusals = 0
@@ -185,7 +190,22 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
         self._persist_session()
         await self._async_fire_new_row_events(data)
         await self._async_save_cache(data)
+        self._import_statistics(data)
         return data
+
+    def _import_statistics(self, data: BalanceData) -> None:
+        """Import the emptying statistics when the emptyings changed."""
+        rows = tuple(
+            (row.id, row.date, row.weight_kg, row.amount_eur)
+            for row in data.rows_for(SERVICE_EMPTYING)
+        )
+        if rows == self._imported:
+            return
+        entry = self.config_entry
+        if async_import_statistics(
+            self.hass, entry.unique_id or entry.entry_id, entry.title, data.history
+        ):
+            self._imported = rows
 
     # -- offline mode ------------------------------------------------------ #
     @property
@@ -287,6 +307,7 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
             return
         if ok:
             self._keepalive_refusals = 0
+            self.renewals += 1
             self.last_keepalive = dt_util.utcnow()
             self._persist_session()
             return

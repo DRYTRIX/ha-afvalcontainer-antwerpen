@@ -49,7 +49,7 @@
     "step": {
       "init": {
         "title": "Options",
-        "description": "Polling also keeps the website session alive (it expires after 2 hours without activity).\n\nLeave the threshold empty to use the site's minimum balance (currently € {minimum}).",
+        "description": "Leave the threshold empty to use the site's minimum balance (currently € {minimum}).\n\n**Login sync**: paste this URL in the Afvalcontainer Antwerpen browser extension, so a new login is sent to Home Assistant automatically (keep it secret):\n\n`{webhook_url}`",
         "data": {
           "scan_interval": "Update interval",
           "low_balance_threshold": "Low balance threshold"
@@ -119,6 +119,9 @@
       },
       "login_valid_until": {
         "name": "Login valid until"
+      },
+      "projected_cost_this_year": {
+        "name": "Projected cost this year"
       }
     },
     "binary_sensor": {
@@ -129,6 +132,11 @@
     "button": {
       "refresh": {
         "name": "Refresh"
+      }
+    },
+    "calendar": {
+      "emptyings": {
+        "name": "Emptyings"
       }
     }
   },

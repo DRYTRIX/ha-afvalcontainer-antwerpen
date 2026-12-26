@@ -5,6 +5,24 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+### Added
+- **Login sync**: a webhook (URL under *Configure*) and a companion browser extension
+  (`browser-extension/`, Chrome/Edge/Brave/Firefox) that sends a new login to Home
+  Assistant right after you log in on the site. The cookies are checked against the site
+  and only accepted for the same account.
+- *Emptyings* calendar: past emptyings with weight and cost, plus expected emptyings for
+  the next 120 days from each container's rhythm.
+- Long-term statistics `…_emptying_weight` and `…_emptying_cost`, with each emptying on its
+  real date (also the ones that happened while HA was offline).
+- *Projected cost this year* sensor.
+- Diagnostics: `renewals`, the number of times the login was renewed through the SSO.
+- README: how to get collection days (Recycle! app; the city has no open data for them).
+
+### Fixed
+- CI: pin `habluetooth`; 10.x broke the Home Assistant test plugin.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
@@ -86,6 +104,7 @@ First release.
 - Events `afvalcontainer_antwerpen_new_emptying` / `_new_topup` and matching device triggers.
 - Redacted diagnostics, Dutch and English translations, local brand icon.
 
+[0.3.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.3.0
 [0.2.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.2.0
 [0.1.2]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.1.2
 [0.1.1]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.1.1
