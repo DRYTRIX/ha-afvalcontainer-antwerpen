@@ -194,7 +194,9 @@ async def test_options_flow(hass: HomeAssistant, setup_integration: MockConfigEn
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
-    assert result["description_placeholders"] == {"minimum": "5,00"}
+    placeholders = result["description_placeholders"]
+    assert placeholders["minimum"] == "5,00"
+    assert placeholders["webhook_url"].endswith(f"/api/webhook/{entry.data['webhook_id']}")
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_SCAN_INTERVAL: 15, CONF_LOW_BALANCE_THRESHOLD: 10.0}

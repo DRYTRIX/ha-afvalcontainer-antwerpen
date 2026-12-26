@@ -4,7 +4,7 @@
   "after_dependencies": ["recorder"],
   "codeowners": ["@evilguy4000"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["webhook"],
   "documentation": "https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen",
   "integration_type": "service",
   "iot_class": "cloud_polling",
