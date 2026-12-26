@@ -489,20 +489,64 @@ def _emptying(day: date, cost: float) -> HistoryRow:
     return HistoryRow(f"r{day}", day, "emptying", None, 10.0, -cost, "C1", None, None)
 
 
-def test_estimate_balance() -> None:
+def test_estimate_balance_follows_the_rhythm() -> None:
     today = date(2026, 12, 26)
-    history = [_emptying(date(2026, 12, 26) - timedelta(days=14 * n), 2.8) for n in range(13)]
+    history = [_emptying(today - timedelta(days=14 * n), 2.8) for n in range(13)]
     data = BalanceData(50.0, 10.0, None, {}, history, AccountInfo(None, None))
-    spend = daily_spend(history, today)
-    assert spend == pytest.approx(2.8 / 14)  # one emptying every two weeks
-    assert estimate_balance(data, today, today) == (50.0, spend)
-    value, _ = estimate_balance(data, today, today + timedelta(days=14))
-    assert value == pytest.approx(50.0 - spend * 14, abs=0.01)
+    assert daily_spend(history, today) == pytest.approx(2.8 / 14)  # one emptying every 2 weeks
+    assert estimate_balance(data, today, today).value == 50.0
+    # nothing is due yet 13 days later, the next emptying is on day 14
+    assert estimate_balance(data, today, today + timedelta(days=13)).value == 50.0
+    estimate = estimate_balance(data, today, today + timedelta(days=14))
+    assert estimate.method == "pattern"
+    assert estimate.value == pytest.approx(47.2)
+    assert estimate.expected == (("C1", today + timedelta(days=14), pytest.approx(2.8)),)
+
+
+def test_estimate_skips_missed_slots_before_the_sync() -> None:
+    last = date(2026, 12, 1)
+    history = [_emptying(last - timedelta(days=7 * n), 3.0) for n in range(5)]
+    data = BalanceData(20.0, 10.0, None, {}, history, AccountInfo(None, None))
+    synced = date(2026, 12, 20)  # the slots on 8 and 15 December were skipped
+    estimate = estimate_balance(data, synced, date(2026, 12, 23))
+    assert [day for _, day, _ in estimate.expected] == [date(2026, 12, 22)]
+
+
+def test_estimate_falls_back_to_average_with_little_history() -> None:
+    today = date(2026, 12, 26)
+    history = [_emptying(today, 2.8), _emptying(today - timedelta(days=14), 2.8)]
+    data = BalanceData(50.0, 10.0, None, {}, history, AccountInfo(None, None))
+    estimate = estimate_balance(data, today, today + timedelta(days=10))
+    assert estimate.method == "average"
+    assert estimate.value == pytest.approx(50.0 - estimate.daily_spend * 10, abs=0.01)
 
 
 def test_estimate_without_history_keeps_balance() -> None:
     data = BalanceData(50.0, 10.0, None, {}, [], AccountInfo(None, None))
-    assert estimate_balance(data, date(2026, 1, 1), date(2026, 3, 1)) == (50.0, None)
+    assert estimate_balance(data, date(2026, 1, 1), date(2026, 3, 1)).value == 50.0
     # A short history is averaged over at least four weeks, not over two days.
     rows = [_emptying(date(2026, 1, 1), 5.0)]
     assert daily_spend(rows, date(2026, 1, 2)) == pytest.approx(5.0 / 28)
+
+
+def test_estimate_ignores_a_retired_container() -> None:
+    synced = date(2026, 12, 20)
+    in_use = [_emptying(date(2026, 12, 15) - timedelta(days=14 * n), 2.0) for n in range(4)]
+    retired = [
+        HistoryRow(
+            f"x{n}",
+            date(2026, 6, 1) - timedelta(days=14 * n),
+            "emptying",
+            None,
+            9.0,
+            -5.0,
+            "C2",
+            None,
+            None,
+        )
+        for n in range(4)
+    ]
+    data = BalanceData(30.0, 10.0, None, {}, in_use + retired, AccountInfo(None, None))
+    estimate = estimate_balance(data, synced, date(2027, 1, 31))
+    assert estimate.method == "pattern"
+    assert {container for container, _, _ in estimate.expected} == {"C1"}

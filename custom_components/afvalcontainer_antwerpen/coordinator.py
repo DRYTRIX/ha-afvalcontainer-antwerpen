@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -16,18 +17,20 @@ from homeassistant.util import dt as dt_util
 from .api import (
     SERVICE_EMPTYING,
     SERVICE_TOPUP,
-    SSO_COOKIES,
     AfvalcontainerClient,
     AfvalcontainerError,
     BalanceData,
     CannotConnectError,
     ContainerInfo,
+    Estimate,
     NotLoggedInError,
     ParseError,
     ServerError,
     enrich_containers,
+    estimate_balance,
 )
 from .const import (
+    APP_SESSION_MAX,
     CONF_COOKIES,
     CONF_INERTIA_VERSION,
     CONF_LAST_SUCCESS,
@@ -35,14 +38,18 @@ from .const import (
     CONF_SCAN_INTERVAL,
     CONTAINERS_REFRESH_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
+    DOCS_SESSION_URL,
     DOMAIN,
     EVENT_NEW_EMPTYING,
     EVENT_NEW_TOPUP,
+    KEEPALIVE_MAX_REFUSALS,
     LOGGER,
     MAX_SCAN_INTERVAL,
     MIN_SCAN_INTERVAL,
     OFFLINE_SCAN_INTERVAL,
+    RENEW_COOKIES,
     SSO_KEEPALIVE_INTERVAL,
+    SSO_SESSION_MAX,
     STORAGE_VERSION,
 )
 
@@ -111,6 +118,8 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
         # SSO keepalive state.
         self.last_keepalive: datetime | None = None
         self.keepalive_stopped: str | None = None
+        self._keepalive_refusals = 0
+        self._sso_relogins = client.sso_relogins
 
     async def _async_setup(self) -> None:
         """Load the seen history rows and the last data (shown while offline)."""
@@ -161,8 +170,16 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
             ) from err
 
         self._reset_backoff()
+        # Logged in again (also right after a reload from the reauth flow).
+        ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
+        if self.offline or self.client.sso_relogins != self._sso_relogins:
+            # A silent SSO worked, so the A-profiel session is alive: renewed
+            # just now, and the keepalive may run again.
+            self._sso_relogins = self.client.sso_relogins
+            self.last_keepalive = dt_util.utcnow()
+            self.keepalive_stopped = None
+            self._keepalive_refusals = 0
         self.offline = False
-        self.keepalive_stopped = None
         self.last_success = dt_util.utcnow()
         await self._async_enrich_containers(data)
         self._persist_session()
@@ -171,6 +188,10 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
         return data
 
     # -- offline mode ------------------------------------------------------ #
+    @property
+    def _issue_id(self) -> str:
+        return f"session_ended_{self.config_entry.entry_id}"
+
     def _go_offline(self) -> None:
         """Keep the last data, slow down and ask for new login data (once)."""
         if not self.offline:
@@ -178,15 +199,69 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
                 "Showing the data of the last sync until new login data is pasted; "
                 "the balance sensor is now an estimate"
             )
+            # Explains why (the reauth repair only says "re-authenticate").
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="session_ended",
+                translation_placeholders={
+                    "lasted": _ago(dt_util.utcnow(), self.logged_in_at()).removesuffix(" ago"),
+                    "limit": "12" if self.can_renew() else "2",
+                },
+                learn_more_url=DOCS_SESSION_URL,
+            )
         self.offline = True
         self.update_interval = OFFLINE_SCAN_INTERVAL
         # A no-op while a reauth flow for this entry is already in progress.
         self.config_entry.async_start_reauth(self.hass)
 
+    # -- estimates and login lifetime ------------------------------------- #
+    def estimate(self) -> Estimate | None:
+        """Balance estimate for today, from the data of the last sync."""
+        if self.data is None:
+            return None
+        today = dt_util.now().date()
+        synced_on = dt_util.as_local(self.last_success).date() if self.last_success else today
+        return estimate_balance(self.data, synced_on, today)
+
+    def balance_now(self) -> float | None:
+        """Return the real balance, or the estimate while offline."""
+        if self.data is None:
+            return None
+        if self.offline and (estimate := self.estimate()) is not None:
+            return estimate.value
+        return self.data.current_amount
+
+    def can_renew(self) -> bool:
+        """Whether the login can be renewed: A-profiel's KEYCLOAK_IDENTITY is available."""
+        return any(name in RENEW_COOKIES for name in self.client.export_cookies())
+
+    def login_valid_until(self) -> datetime | None:
+        """Latest moment the current login can last (an upper bound).
+
+        Counted from the paste: the itsme/eID login happened just before it.
+        """
+        start = self.logged_in_at()
+        if start is None:
+            return None
+        if self.can_renew() and not self.keepalive_stopped:
+            return start + SSO_SESSION_MAX
+        # No (more) renewals: the app session ends ~2 h after the last one.
+        return min(start + SSO_SESSION_MAX, (self.last_keepalive or start) + APP_SESSION_MAX)
+
     # -- SSO keepalive ----------------------------------------------------- #
     @callback
     def async_start_keepalive(self) -> None:
         """Touch the A-profiel session regularly so a silent SSO keeps working."""
+        if not self.can_renew():
+            LOGGER.info(
+                "The login data has no A-profiel SSO cookies (KEYCLOAK_IDENTITY), so the "
+                "session cannot be renewed and ends about 2 h after the login; paste them "
+                "too for up to 12 h"
+            )
         self.config_entry.async_on_unload(
             async_track_time_interval(
                 self.hass,
@@ -200,21 +275,32 @@ class AfvalcontainerCoordinator(DataUpdateCoordinator[BalanceData]):
         """Run a silent SSO; on success the app session is new as well."""
         if self.offline or self.keepalive_stopped:
             return
-        if not any(name in SSO_COOKIES for name in self.client.export_cookies()):
-            return  # only the app cookie was pasted: nothing to keep alive
+        if not self.can_renew():
+            if self._keepalive_refusals:
+                # Keycloak expired its cookies when it refused the last SSO.
+                self._stop_keepalive("the A-profiel cookies were removed after a refusal")
+            return  # otherwise only app cookies were pasted: nothing to keep alive
         try:
             ok = await self.client.async_try_sso()
         except AfvalcontainerError as err:
             LOGGER.debug("SSO keepalive could not reach the site: %s", err)
             return
         if ok:
+            self._keepalive_refusals = 0
             self.last_keepalive = dt_util.utcnow()
             self._persist_session()
             return
-        self.keepalive_stopped = self.client.last_sso_detail or "failed"
+        self._keepalive_refusals += 1
+        if self._keepalive_refusals < KEEPALIVE_MAX_REFUSALS:
+            LOGGER.debug("SSO keepalive refused (%s); retrying", self.client.last_sso_detail)
+            return
+        self._stop_keepalive(self.client.last_sso_detail or "failed")
+
+    def _stop_keepalive(self, reason: str) -> None:
+        self.keepalive_stopped = reason
         LOGGER.info(
             "A-profiel session ended (%s; login data pasted: %s); the SSO keepalive stops "
-            "until the next successful update",
+            "until new login data is pasted",
             self.keepalive_stopped,
             _ago(dt_util.utcnow(), self.logged_in_at()),
         )

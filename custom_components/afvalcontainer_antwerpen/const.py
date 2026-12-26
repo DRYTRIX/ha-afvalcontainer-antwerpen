@@ -40,6 +40,17 @@ SSO_KEEPALIVE_INTERVAL: Final = timedelta(minutes=20)
 # Offline mode: once the session is gone the last data stays visible (with an
 # estimated balance); polling slows down until new login data is pasted.
 OFFLINE_SCAN_INTERVAL: Final = timedelta(hours=6)
+# Measured login lifetimes (docs/site-notes.md): the app ends a login after
+# ~2 h; A-profiel's KEYCLOAK_SESSION has a 12 h Max-Age from the itsme/eID login.
+APP_SESSION_MAX: Final = timedelta(hours=2)
+SSO_SESSION_MAX: Final = timedelta(hours=12)
+# Consecutive refused keepalives before giving up (one may be a hiccup).
+KEEPALIVE_MAX_REFUSALS: Final = 2
+# Without A-profiel's identity cookie a silent SSO cannot succeed.
+RENEW_COOKIES: Final = ("KEYCLOAK_IDENTITY", "KEYCLOAK_IDENTITY_LEGACY")
+DOCS_SESSION_URL: Final = (
+    "https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen#when-the-session-ends"
+)
 
 EVENT_NEW_EMPTYING: Final = f"{DOMAIN}_new_emptying"
 EVENT_NEW_TOPUP: Final = f"{DOMAIN}_new_topup"

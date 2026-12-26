@@ -6,6 +6,10 @@ All notable changes to this project are documented here. Versions follow
 ## [Unreleased]
 
 ### Added
+- *Login valid until* sensor (diagnostic): the latest end of the current login, to plan
+  the next re-login.
+- A repair explains why the login ended and that the data stays visible.
+- Diagnostics: `has_keycloak_identity`, `login_valid_until`.
 - **SSO keepalive**: with the A-profiel SSO cookies pasted, the session is renewed every
   20 minutes through a silent A-profiel login, up to A-profiel's 12 h limit (was: ~2 h).
 - **Offline mode**: when the session ends, sensors keep the data of the last sync instead
@@ -15,14 +19,26 @@ All notable changes to this project are documented here. Versions follow
   last sync. *Last sync* sensor (diagnostic) with an `offline` attribute.
 - README: weekly "paste new login data" reminder automation.
 
+### Changed
+- *Estimated balance* follows each container's emptying rhythm (the usual cost is
+  subtracted on the days an emptying is due) instead of a daily average, when the history
+  has 3+ emptyings per container. Attributes `method` and `expected_emptyings`.
+- *Low balance* uses the estimated balance while offline, so it can still turn on.
+- A container that missed 3+ of its usual emptyings is left out of the estimate.
+- Only `KEYCLOAK_IDENTITY` counts as "can be renewed" (12 h); *Login valid until* falls
+  back to 2 h after the last renewal once the keepalive has stopped.
+- The keepalive resumes when a poll's own silent SSO works again.
+- The SSO keepalive gives up only after two refusals in a row, and stays off until new
+  login data is pasted instead of retrying after every poll.
+- A log line at startup says when the login data has no A-profiel SSO cookies (no
+  keepalive, ~2 h session).
+- When silent SSO fails, the warning and the diagnostics say where the flow ended
+  (A-profiel login page or `/login`) and which SSO cookies were available (names only).
+
 ### Fixed
 - "Could not reach afvalcontainer.antwerpen.be:" no longer has an empty reason on a timeout.
 - After a restart, the session-loss warning shows the real "Last successful update"
   instead of "unknown".
-
-### Changed
-- When silent SSO fails, the warning and the diagnostics say where the flow ended
-  (A-profiel login page or `/login`) and which SSO cookies were available (names only).
 
 ## [0.1.2] - 2026-11-20
 
