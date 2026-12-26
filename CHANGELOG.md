@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 - **Login sync**: a webhook (URL under *Configure*) and a companion browser extension
   (`browser-extension/`, Chrome/Edge/Brave/Firefox) that sends a new login to Home
@@ -102,6 +104,7 @@ First release.
 - Events `afvalcontainer_antwerpen_new_emptying` / `_new_topup` and matching device triggers.
 - Redacted diagnostics, Dutch and English translations, local brand icon.
 
+[0.3.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.3.0
 [0.2.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.2.0
 [0.1.2]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.1.2
 [0.1.1]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.1.1
