@@ -9,7 +9,7 @@ from unittest.mock import patch
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
@@ -416,6 +416,8 @@ async def test_keepalive_stops_when_sso_session_ends(
     entry = await _setup_with_sso(hass, site, freezer)
     site.valid_sso.clear()
     await _tick(hass, freezer, minutes=21)
+    assert entry.runtime_data.keepalive_stopped is None  # one refusal may be a hiccup
+    await _tick(hass, freezer, minutes=21)
     assert "A-profiel login page" in (entry.runtime_data.keepalive_stopped or "")
     assert "SSO keepalive stops" in caplog.text
     # the app session still works, so polls keep succeeding and no reauth starts
@@ -434,3 +436,142 @@ async def test_keepalive_skipped_without_sso_cookies(
 ) -> None:
     await _tick(hass, freezer, minutes=21)
     assert _sso_requests(site) == 0
+
+
+@pytest.mark.usefixtures("mock_site")
+async def test_keepalive_recovers_after_one_refusal(
+    hass: HomeAssistant, site: FakeSite, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_sso(hass, site, freezer)
+    site.valid_sso.clear()
+    await _tick(hass, freezer, minutes=21)
+    site.valid_sso.add("kc")
+    await _tick(hass, freezer, minutes=21)
+    assert entry.runtime_data.keepalive_stopped is None
+    assert entry.runtime_data.last_keepalive is not None
+
+
+async def test_offline_raises_and_clears_repair_issue(
+    hass: HomeAssistant,
+    site: FakeSite,
+    setup_integration: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    issues = ir.async_get(hass)
+    issue_id = f"session_ended_{setup_integration.entry_id}"
+    valid = set(site.valid_sessions)
+    site.valid_sessions.clear()
+    await _tick(hass, freezer)
+    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_placeholders["limit"] == "2"  # no SSO cookies pasted
+    site.valid_sessions |= valid | {setup_integration.data[CONF_COOKIES][SESSION]}
+    await setup_integration.runtime_data.async_refresh()
+    assert not setup_integration.runtime_data.offline
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_low_balance_uses_estimate_while_offline(
+    hass: HomeAssistant,
+    site: FakeSite,
+    setup_integration: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    coordinator = setup_integration.runtime_data
+    site.valid_sessions.clear()
+    await _tick(hass, freezer)
+    assert coordinator.offline
+    with patch.object(type(coordinator), "estimate") as estimate:
+        estimate.return_value.value = -5.0
+        assert coordinator.balance_now() == -5.0
+        coordinator.async_update_listeners()
+        state = next(
+            s for s in hass.states.async_all("binary_sensor") if s.entity_id.endswith("low_balance")
+        )
+        assert state.state == "on"
+        assert state.attributes["estimated"] is True
+
+
+@pytest.mark.usefixtures("mock_site")
+async def test_login_valid_until(
+    hass: HomeAssistant, site: FakeSite, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_sso(hass, site, freezer)
+    coordinator = entry.runtime_data
+    logged_in = coordinator.logged_in_at()
+    if logged_in is None:  # entries made in tests have no paste time
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, "logged_in_at": FROZEN_NOW}
+        )
+        logged_in = coordinator.logged_in_at()
+    assert coordinator.login_valid_until() == logged_in + timedelta(hours=12)
+
+
+async def test_repair_issue_cleared_after_reauth_reload(
+    hass: HomeAssistant,
+    site: FakeSite,
+    setup_integration: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    issue_id = f"session_ended_{setup_integration.entry_id}"
+    site.valid_sessions.clear()
+    await _tick(hass, freezer)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    # what the reauth flow does: new cookies, then a reload (new coordinator)
+    hass.config_entries.async_update_entry(
+        setup_integration,
+        data={**setup_integration.data, CONF_COOKIES: {SESSION: site.new_session()}},
+    )
+    assert await hass.config_entries.async_reload(setup_integration.entry_id)
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_only_identity_cookie_counts_for_renewal(
+    hass: HomeAssistant, site: FakeSite, mock_site: None, freezer: FrozenDateTimeFactory
+) -> None:
+    freezer.move_to(FROZEN_NOW)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="dgp",
+        data={
+            CONF_COOKIES: {SESSION: site.new_session(), "dgp.auth.ssokey": "k"},
+            "logged_in_at": FROZEN_NOW,
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert not coordinator.can_renew()
+    assert coordinator.login_valid_until() == coordinator.logged_in_at() + timedelta(hours=2)
+
+
+@pytest.mark.usefixtures("mock_site")
+async def test_login_valid_until_after_keepalive_stops(
+    hass: HomeAssistant, site: FakeSite, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_sso(hass, site, freezer)
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "logged_in_at": FROZEN_NOW})
+    coordinator = entry.runtime_data
+    await _tick(hass, freezer, minutes=21)  # one good keepalive
+    renewed = coordinator.last_keepalive
+    assert renewed is not None
+    site.valid_sso.clear()
+    await _tick(hass, freezer, minutes=21)
+    await _tick(hass, freezer, minutes=21)
+    assert coordinator.keepalive_stopped
+    assert coordinator.login_valid_until() == renewed + timedelta(hours=2)
+
+
+@pytest.mark.usefixtures("mock_site")
+async def test_keepalive_resumes_when_a_poll_relogs_in(
+    hass: HomeAssistant, site: FakeSite, freezer: FrozenDateTimeFactory
+) -> None:
+    entry = await _setup_with_sso(hass, site, freezer)
+    coordinator = entry.runtime_data
+    coordinator.keepalive_stopped = "hiccup"
+    site.valid_sessions.clear()  # the next poll needs a silent SSO, which works
+    await coordinator.async_refresh()
+    assert not coordinator.offline
+    assert coordinator.keepalive_stopped is None

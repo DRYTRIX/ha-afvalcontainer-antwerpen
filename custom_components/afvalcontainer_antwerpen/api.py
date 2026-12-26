@@ -19,6 +19,7 @@ import hashlib
 import html
 from http.cookies import SimpleCookie
 import ipaddress
+from itertools import pairwise
 import json
 import logging
 import re
@@ -475,17 +476,102 @@ def daily_spend(history: Iterable[HistoryRow], today: date, days: int = 182) -> 
     return sum(cost for _, cost in in_window[1:]) / span
 
 
-def estimate_balance(
-    data: BalanceData, synced_on: date, today: date
-) -> tuple[float | None, float | None]:
-    """Return (estimated balance, daily spend) for ``today``, given data synced on ``synced_on``."""
-    if data.current_amount is None:
-        return None, None
+@dataclass(frozen=True, slots=True)
+class Estimate:
+    """Balance estimate for a day after the last sync."""
+
+    value: float | None
+    daily_spend: float | None
+    # Emptyings expected since the sync: (container, date, cost), oldest first.
+    expected: tuple[tuple[str | None, date, float], ...] = ()
+    method: str = "none"  # none | pattern | average
+
+
+# A container needs this many emptyings before its rhythm is trusted.
+_MIN_PATTERN_ROWS: Final = 3
+_PATTERN_ROWS: Final = 10
+_COST_ROWS: Final = 6
+
+
+def _container_pattern(rows: list[HistoryRow]) -> tuple[date, int, float] | None:
+    """Return (last emptying, typical gap in days, typical cost) or None.
+
+    ``rows`` are one container's emptyings with a date and a cost, newest first.
+    """
+    recent = rows[:_PATTERN_ROWS]
+    if len(recent) < _MIN_PATTERN_ROWS:
+        return None
+    gaps = sorted(
+        (newer.date - older.date).days  # type: ignore[operator]
+        for newer, older in pairwise(recent)
+    )
+    gap = gaps[len(gaps) // 2]  # median: one skipped week does not skew it
+    if gap < 1:
+        return None
+    costs = [row.cost_eur for row in recent[:_COST_ROWS] if row.cost_eur is not None]
+    return recent[0].date, gap, sum(costs) / len(costs)  # type: ignore[return-value]
+
+
+def expected_emptyings(
+    history: Iterable[HistoryRow], synced_on: date, today: date
+) -> tuple[list[tuple[str | None, date, float]], bool]:
+    """Return the emptyings expected in (synced_on, today] from each container's rhythm.
+
+    Returns the expected emptyings and whether every container that was emptied
+    in the last year has a usable rhythm (if not, the caller falls back to the
+    daily average).
+    """
+    year_ago = synced_on - timedelta(days=365)
+    per_container: dict[str | None, list[HistoryRow]] = {}
+    for row in sorted(
+        (r for r in history if r.cost_eur is not None and r.date and r.date <= synced_on),
+        key=lambda r: r.date,  # type: ignore[arg-type,return-value]
+        reverse=True,
+    ):
+        per_container.setdefault(row.container, []).append(row)
+    expected: list[tuple[str | None, date, float]] = []
+    complete = bool(per_container)
+    for container, rows in per_container.items():
+        if rows[0].date < year_ago:  # type: ignore[operator]
+            continue  # no longer in use
+        pattern = _container_pattern(rows)
+        if pattern is None:
+            complete = False
+            continue
+        last, gap, cost = pattern
+        if (synced_on - last).days > 3 * gap:
+            continue  # several emptyings missed: no longer in use (or put out rarely)
+        step = timedelta(days=gap)
+        due = last + step
+        while due <= synced_on:  # missed slots before the sync: the rhythm goes on
+            due += step
+        while due <= today:
+            expected.append((container, due, cost))
+            due += step
+    expected.sort(key=lambda item: item[1])
+    return expected, complete
+
+
+def estimate_balance(data: BalanceData, synced_on: date, today: date) -> Estimate:
+    """Estimate the balance on ``today``, given data synced on ``synced_on``.
+
+    Uses each container's emptying rhythm when the history allows it, so the
+    estimate steps down on the days an emptying is likely; otherwise subtracts
+    the average daily spend.
+    """
     spend = daily_spend(data.history, synced_on)
-    elapsed = max((today - synced_on).days, 0)
-    if spend is None or elapsed == 0:
-        return data.current_amount, spend
-    return round(data.current_amount - spend * elapsed, 2), spend
+    if data.current_amount is None:
+        return Estimate(None, spend)
+    if today <= synced_on:
+        return Estimate(data.current_amount, spend)
+    expected, complete = expected_emptyings(data.history, synced_on, today)
+    if complete:
+        value = data.current_amount - sum(cost for _, _, cost in expected)
+        return Estimate(round(value, 2), spend, tuple(expected), "pattern")
+    if spend is None:
+        return Estimate(data.current_amount, None)
+    value = data.current_amount - spend * (today - synced_on).days
+    return Estimate(round(value, 2), spend, (), "average")
 
 
 # --------------------------------------------------------------------------- #
@@ -721,6 +807,8 @@ class AfvalcontainerClient:
         # and why it failed (no cookie values, no query strings).
         self.last_sso_result: str | None = None
         self.last_sso_detail: str | None = None
+        # Number of times a silent SSO re-login rescued a poll.
+        self.sso_relogins = 0
         if cookies:
             self.set_cookies(cookies)
 
@@ -769,6 +857,7 @@ class AfvalcontainerClient:
                 self.last_sso_result = "failed"
                 raise
             self.last_sso_result = "succeeded"
+            self.sso_relogins += 1
             self.last_sso_detail = None
             _LOGGER.info("Session expired; logged in again through the A-profiel SSO")
             page = await self._async_get_page(BALANCE_PATH, BALANCE_COMPONENT)

@@ -116,6 +116,9 @@
       },
       "last_sync": {
         "name": "Laatste synchronisatie"
+      },
+      "login_valid_until": {
+        "name": "Login geldig tot"
       }
     },
     "binary_sensor": {
@@ -141,6 +144,12 @@
     },
     "parse_error": {
       "message": "Kan de saldopagina niet lezen (de website is mogelijk gewijzigd): {error}"
+    }
+  },
+  "issues": {
+    "session_ended": {
+      "title": "Aanmelding verlopen na {lasted}",
+      "description": "De aanmelding op de website is verlopen na {lasted}. Een aanmelding duurt hoogstens ongeveer {limit} uur: de website beëindigt haar eigen sessie na ongeveer 2 uur, en met de A-profiel SSO-cookies erbij vernieuwt de integratie die tot A-profiel de aanmelding 12 uur na je itsme/eID-aanmelding beëindigt. Er is niets stuk: de sensoren houden de gegevens van de laatste synchronisatie en *Geschat saldo* telt verder af. Plak nieuwe aanmeldgegevens (opnieuw verifiëren) wanneer het je past."
     }
   }
 }

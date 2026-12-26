@@ -25,7 +25,7 @@ async def async_setup_entry(
 
 
 class LowBalanceBinarySensor(AfvalcontainerEntity, BinarySensorEntity):
-    """On when the balance is below the threshold."""
+    """On when the balance (estimated while offline) is below the threshold."""
 
     _attr_translation_key = "low_balance"
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
@@ -45,7 +45,7 @@ class LowBalanceBinarySensor(AfvalcontainerEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         """Return True when the balance is low."""
-        balance = self.coordinator.data.current_amount
+        balance = self.coordinator.balance_now()
         threshold = self.threshold
         if balance is None or threshold is None:
             return None
@@ -54,4 +54,8 @@ class LowBalanceBinarySensor(AfvalcontainerEntity, BinarySensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose the threshold in use."""
-        return {"threshold": self.threshold, "balance": self.coordinator.data.current_amount}
+        return {
+            "threshold": self.threshold,
+            "balance": self.coordinator.balance_now(),
+            "estimated": self.coordinator.offline,
+        }

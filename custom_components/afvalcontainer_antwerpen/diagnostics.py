@@ -60,6 +60,8 @@ async def async_get_config_entry_diagnostics(
             "last_keepalive": _iso(coordinator.last_keepalive),
             "keepalive_stopped": coordinator.keepalive_stopped,
             "has_sso_cookies": any(name in SSO_COOKIES for name in cookie_names),
+            "has_keycloak_identity": "KEYCLOAK_IDENTITY" in cookie_names,
+            "login_valid_until": _iso(coordinator.login_valid_until()),
             "has_remember_cookie": any(is_remember_cookie(name) for name in cookie_names),
         },
     }

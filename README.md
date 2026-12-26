@@ -148,9 +148,10 @@ Entity IDs start with `sensor.afvalcontainer_antwerpen_<first name>_…`.
 |---|---|---|---|
 | Balance | sensor (monetary, total) | € | Attribute `invoices_url`: where you top up / see payments |
 | Minimum balance | sensor (diagnostic) | € | Minimum required by the city |
-| Estimated balance | sensor (monetary) | € | Equals *Balance* while logged in; while [offline](#when-the-session-ends) it subtracts your average emptying cost per day since the last sync. Attributes `estimated`, `synced_at`, `daily_spend` |
+| Estimated balance | sensor (monetary) | € | Equals *Balance* while logged in; while [offline](#when-the-session-ends) it follows each container's emptying rhythm (the usual cost is subtracted on the days an emptying is due), or with less than 3 emptyings per container the average cost per day. Attributes `estimated`, `synced_at`, `method`, `expected_emptyings`, `daily_spend` |
 | Last sync | sensor (timestamp, diagnostic) | | Last time data was fetched from the site; attribute `offline` |
-| Low balance | binary sensor (problem) | | On when balance < threshold; attributes `threshold`, `balance` |
+| Login valid until | sensor (timestamp, diagnostic) | | Latest end of the current login: 12 h after the paste with the A-profiel SSO cookies, otherwise 2 h; attribute `sso_keepalive` |
+| Low balance | binary sensor (problem) | | On when balance < threshold (the estimated balance while offline); attributes `threshold`, `balance`, `estimated` |
 | Last emptying | sensor (timestamp) | | Local midnight of the emptying date; attributes `weight_kg`, `cost_eur`, `container` |
 | Last emptying weight | sensor (weight) | kg | |
 | Last emptying cost | sensor (monetary) | € | |
