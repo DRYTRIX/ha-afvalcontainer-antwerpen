@@ -63,6 +63,15 @@ polling every 30 min. Not yet known whether that is an absolute session limit (a
 Keycloak token lifetime) or an outage longer than 2 h. Since 0.1.2 the coordinator logs the
 timing of every session loss to tell these apart.
 
+**Observed 2026-11-20 (0.1.2 timing log):** after a fresh paste the session died
+**exactly 2 h 00 m** after login, while polling every 30 min (last successful poll
+30 min earlier). The client does store and send the renewed cookie (covered by tests), so the
+site enforces a **~2 h limit from login that polling does not extend**. The "sliding session"
+assumption above is wrong. Silent SSO failed at that moment. The log does not say whether
+Keycloak cookies were missing or the Keycloak SSO session had idled out (the Keycloak default
+*SSO Session Idle* is 30 min, and polling never touches Keycloak). Since the next release the
+warning names where the SSO flow ended and which SSO cookies were available.
+
 To verify, run `scripts/probe --sso` with a cookie-editor export that includes
 the `authentication.antwerpen.be` cookies.
 
@@ -104,3 +113,31 @@ the `authentication.antwerpen.be` cookies.
 `/digipolis/individual/redirect`, `digipolis.callback.individual`
 `/digipolis/individual/callback`. The integration only ever sends `GET`
 requests.
+
+## 2026-12-26: login chain and cookie lifetimes (browser HAR, values not kept)
+
+A full login seen in a Firefox HAR, from the ACM return to the balance page:
+
+| Cookie | Set by | Lifetime |
+|---|---|---|
+| `vo-session` | authenticatie.vlaanderen.be (`Domain=vlaanderen.be`) | 30 min |
+| `vo-last-identified-app` | idem | 2 h |
+| `KEYCLOAK_SESSION` (realm `acm-burger`) | authentication.antwerpen.be | 10 h |
+| `KEYCLOAK_SESSION` (realm `a-profiel`, `Path=/auth/realms/a-profiel/`) | idem | **12 h**: SSO Session Max |
+| `KEYCLOAK_IDENTITY` (both realms) | idem | browser session (no Max-Age) |
+| `afvalcontainers-antwerpen-session`, `XSRF-TOKEN` | the app (host-only) | 2 h, re-sent on every response |
+
+Chain: `eai/authorise` → `op/v1/auth` → `acm-burger` broker (first/post broker login) →
+`a-profiel` broker → `/digipolis/individual/callback` → `/mijn-containers`.
+
+Consequences:
+- The app cookie's Max-Age slides, yet the session died at exactly 2 h while polling every
+  30 min (2026-11-20). So the app ends the login itself after ~2 h.
+- Keycloak's SSO Session Idle is not visible from outside. Its default is 30 min, and the
+  silent SSO failed after 2 h without any Keycloak traffic. So the integration now touches the SSO
+  every 20 min (keepalive), which also gives a new app session each time.
+- The hard limit is the 12 h `KEYCLOAK_SESSION` Max-Age. Past it, only a new itsme/eID login helps,
+  hence the offline mode.
+- Unverified: whether `/digipolis/individual/redirect` behaves the same when the app session
+  is still valid (the keepalive does this). Check the log for "SSO keepalive stops".
+

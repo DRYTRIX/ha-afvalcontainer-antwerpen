@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .api import SERVICE_EMPTYING, SERVICE_TOPUP, BalanceData, HistoryRow
+from .api import SERVICE_EMPTYING, SERVICE_TOPUP, BalanceData, HistoryRow, estimate_balance
 from .const import HISTORY_ATTRIBUTE_ROWS
 from .coordinator import AfvalcontainerConfigEntry, AfvalcontainerCoordinator
 from .entity import AfvalcontainerEntity
@@ -216,6 +216,8 @@ async def async_setup_entry(
         [
             *(AfvalcontainerSensor(coordinator, description) for description in SENSORS),
             AfvalcontainerHistorySensor(coordinator),
+            EstimatedBalanceSensor(coordinator),
+            LastSyncSensor(coordinator),
         ]
     )
 
@@ -370,3 +372,62 @@ class ContainerWeightThisYearSensor(_ContainerSensor):
     def last_reset(self) -> datetime:
         """Start of the year."""
         return _start_of_year()
+
+
+class EstimatedBalanceSensor(AfvalcontainerEntity, SensorEntity):
+    """Balance now: the real one while logged in, an estimate while offline.
+
+    The estimate subtracts the average emptying cost per day (learned from the
+    last six months of history) for every day since the last sync.
+    """
+
+    _attr_translation_key = "estimated_balance"
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_native_unit_of_measurement = CURRENCY_EURO
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator: AfvalcontainerCoordinator) -> None:
+        """Initialise the sensor."""
+        super().__init__(coordinator, "estimated_balance")
+
+    def _estimate(self) -> tuple[float | None, float | None]:
+        synced = self.coordinator.last_success
+        synced_on = dt_util.as_local(synced).date() if synced else _today()
+        return estimate_balance(self.coordinator.data, synced_on, _today())
+
+    @property
+    def native_value(self) -> float | None:
+        """Return the (estimated) balance."""
+        return self._estimate()[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Explain how the value was made."""
+        spend = self._estimate()[1]
+        return {
+            "estimated": self.coordinator.offline,
+            "synced_at": self.coordinator.last_success,
+            "daily_spend": round(spend, 3) if spend is not None else None,
+        }
+
+
+class LastSyncSensor(AfvalcontainerEntity, SensorEntity):
+    """When the data was last fetched from the site (to remind about a new login)."""
+
+    _attr_translation_key = "last_sync"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: AfvalcontainerCoordinator) -> None:
+        """Initialise the sensor."""
+        super().__init__(coordinator, "last_sync")
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the time of the last successful update."""
+        return self.coordinator.last_success
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Whether the session is gone (new login data needed)."""
+        return {"offline": self.coordinator.offline}

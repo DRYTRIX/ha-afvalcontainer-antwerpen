@@ -110,6 +110,12 @@
       },
       "container_weight_this_year": {
         "name": "Weight this year {container}"
+      },
+      "estimated_balance": {
+        "name": "Estimated balance"
+      },
+      "last_sync": {
+        "name": "Last sync"
       }
     },
     "binary_sensor": {
