@@ -119,6 +119,9 @@
       },
       "login_valid_until": {
         "name": "Login geldig tot"
+      },
+      "projected_cost_this_year": {
+        "name": "Verwachte kosten dit jaar"
       }
     },
     "binary_sensor": {
@@ -129,6 +132,11 @@
     "button": {
       "refresh": {
         "name": "Vernieuwen"
+      }
+    },
+    "calendar": {
+      "emptyings": {
+        "name": "Ledigingen"
       }
     }
   },

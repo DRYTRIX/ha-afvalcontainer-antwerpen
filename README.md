@@ -157,6 +157,8 @@ Entity IDs start with `sensor.afvalcontainer_antwerpen_<first name>_…`.
 | Last emptying cost | sensor (monetary) | € | |
 | Weight this year / this month | sensor (weight, total) | kg | Resets on 1 January / the 1st (`last_reset`) |
 | Cost this year / this month | sensor (monetary, total) | € | Sum of emptying costs |
+| Projected cost this year | sensor (monetary) | € | Costs so far plus your average daily spend until 31 December |
+| Emptyings | calendar | | Every emptying on its date (weight and cost in the description), plus *expected* emptyings for the next 120 days from each container's rhythm |
 | Emptyings this year | sensor (total) | | Count |
 | Last top-up | sensor (timestamp) | | Attribute `amount_eur` |
 | History | sensor (diagnostic) | | Number of history rows; attribute `rows` = last 20 rows (not recorded in history) |
@@ -166,6 +168,18 @@ Entity IDs start with `sensor.afvalcontainer_antwerpen_<first name>_…`.
 
 Containers are labelled with fraction/volume when the site provides them, otherwise
 with the last 4 digits of the container number (e.g. `…0001`).
+
+Two **long-term statistics** are imported as well: `afvalcontainer_antwerpen:<account>_emptying_weight`
+(kg) and `…_emptying_cost` (€). Unlike the sensors they put each emptying on its real date, also
+for emptyings that happened while Home Assistant was offline. Add them to a *Statistics graph*
+card with period *month* and type *change* for kg or € per month.
+
+### Collection days
+
+The city publishes collection days only through the **Recycle!** app (Fost Plus), not as open
+data. Install a Recycle! integration from HACS for the collection calendar and combine it with
+this one, for example a reminder the evening before restafval with the expected cost from the
+*Emptyings* calendar or *Last emptying cost*.
 
 ## Events and automations
 

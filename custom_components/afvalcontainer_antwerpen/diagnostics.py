@@ -58,6 +58,7 @@ async def async_get_config_entry_diagnostics(
             "last_sso_detail": coordinator.client.last_sso_detail,
             "offline": coordinator.offline,
             "last_keepalive": _iso(coordinator.last_keepalive),
+            "renewals": coordinator.renewals,
             "keepalive_stopped": coordinator.keepalive_stopped,
             "has_sso_cookies": any(name in SSO_COOKIES for name in cookie_names),
             "has_keycloak_identity": "KEYCLOAK_IDENTITY" in cookie_names,
