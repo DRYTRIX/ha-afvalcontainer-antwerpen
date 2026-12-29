@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
 ### Changed
 - The anonymous install census is now **opt-in**: the box on the setup form is no longer
   ticked, so nothing is sent unless you turn it on.
@@ -123,6 +125,7 @@ First release.
 - Events `afvalcontainer_antwerpen_new_emptying` / `_new_topup` and matching device triggers.
 - Redacted diagnostics, Dutch and English translations, local brand icon.
 
+[0.4.1]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.4.1
 [0.4.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.4.0
 [0.3.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.3.0
 [0.2.0]: https://github.com/DRYTRIX/ha-afvalcontainer-antwerpen/releases/tag/v0.2.0
