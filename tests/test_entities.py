@@ -8,7 +8,7 @@ from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components import automation
 from homeassistant.components.device_automation import DeviceAutomationType
 from homeassistant.components.sensor import ATTR_LAST_RESET, ATTR_STATE_CLASS
-from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT
+from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT, CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -217,6 +217,7 @@ async def test_diagnostics_redacted(
         "0040000000000001",
         "ASTD0000000",
         "+3240",
+        setup_integration.data[CONF_WEBHOOK_ID],
     ):
         assert secret not in dumped, secret
     assert diagnostics["cookie_names"] == ["XSRF-TOKEN", "afvalcontainers-antwerpen-session"]

@@ -69,7 +69,7 @@ async def test_user_flow_success(
     assert cookies[SESSION] in site.valid_sessions
     assert result["data"][CONF_INERTIA_VERSION] == VERSION
     assert "logged_in_at" in result["data"]
-    assert result["options"] == {CONF_SCAN_INTERVAL: 30, CONF_ENABLE_CENSUS: True}
+    assert result["options"] == {CONF_SCAN_INTERVAL: 30, CONF_ENABLE_CENSUS: False}
     assert len(mock_setup_entry.mock_calls) == 1
 
 
@@ -230,12 +230,12 @@ async def test_census_choice_survives_a_failed_login(
 ) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_LOGIN_DATA: "nonsense", CONF_ENABLE_CENSUS: False}
+        result["flow_id"], {CONF_LOGIN_DATA: "nonsense", CONF_ENABLE_CENSUS: True}
     )
     marker = next(k for k in result["data_schema"].schema if k == CONF_ENABLE_CENSUS)
-    assert marker.description == {"suggested_value": False}
+    assert marker.description == {"suggested_value": True}
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_LOGIN_DATA: curl(site.new_session()), CONF_ENABLE_CENSUS: False},
+        {CONF_LOGIN_DATA: curl(site.new_session()), CONF_ENABLE_CENSUS: True},
     )
-    assert result["options"][CONF_ENABLE_CENSUS] is False
+    assert result["options"][CONF_ENABLE_CENSUS] is True

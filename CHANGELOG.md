@@ -5,6 +5,13 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+### Changed
+- The anonymous install census is now **opt-in**: the box on the setup form is no longer
+  ticked, so nothing is sent unless you turn it on.
+
+### Fixed
+- Diagnostics now redact the login sync webhook id, so the file is safe to share.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added
