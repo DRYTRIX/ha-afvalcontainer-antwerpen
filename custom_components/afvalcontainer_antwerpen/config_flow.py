@@ -57,7 +57,7 @@ LOGIN_SCHEMA = vol.Schema(
 )
 # A new entry also shows the census choice; logging in again does not.
 SETUP_SCHEMA = LOGIN_SCHEMA.extend(
-    {vol.Required(CONF_ENABLE_CENSUS, default=True): BooleanSelector()}
+    {vol.Required(CONF_ENABLE_CENSUS, default=False): BooleanSelector()}
 )
 PLACEHOLDERS = {"url": CONFIGURATION_URL}
 
@@ -157,7 +157,7 @@ class AfvalcontainerConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id=step_id,
             data_schema=self.add_suggested_values_to_schema(
                 SETUP_SCHEMA if step_id == "auth" else LOGIN_SCHEMA,
-                # Keep an unticked box unticked when the login has to be pasted again.
+                # Keep a ticked box ticked when the login has to be pasted again.
                 {CONF_ENABLE_CENSUS: user_input[CONF_ENABLE_CENSUS]}
                 if user_input and CONF_ENABLE_CENSUS in user_input
                 else None,

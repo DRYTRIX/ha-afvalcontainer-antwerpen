@@ -63,7 +63,7 @@ TRIGGER_EVENTS: Final = {
     TRIGGER_NEW_TOPUP: EVENT_NEW_TOPUP,
 }
 
-# Anonymous install census (census.py). Off for entries made before it existed.
+# Anonymous install census (census.py). Opt-in: off unless the user ticks it.
 CENSUS_URL: Final = "https://analytics.timetracker.drytrix.com"
 
 STORAGE_VERSION: Final = 1

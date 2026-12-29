@@ -1,4 +1,4 @@
-"""Anonymous install census (on by default for new entries, can be turned off).
+"""Anonymous install census (opt-in: off unless the user ticks it).
 
 Posts a small fixed JSON message to the maintainer's own receiver, the same one the
 Jullix integration uses. It never contains account data: no balance, no emptyings,
