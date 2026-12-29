@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.const import CONF_WEBHOOK_ID
 from homeassistant.core import HomeAssistant
 
 from .api import SSO_COOKIES, is_remember_cookie
@@ -14,6 +15,7 @@ from .coordinator import AfvalcontainerConfigEntry
 
 TO_REDACT = {
     CONF_COOKIES,
+    CONF_WEBHOOK_ID,
     "address",
     "container",
     "email",

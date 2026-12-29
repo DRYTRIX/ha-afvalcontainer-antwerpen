@@ -147,7 +147,7 @@ Home Assistant checks them against the site and accepts them only for the same a
 |---|---|---|
 | Update interval | 30 min | 10–90 min. Polling also keeps the 2-hour website session alive, so the maximum is 90. |
 | Low balance threshold | site minimum | Empty = use the minimum balance from the site (e.g. € 5). Set e.g. € 10 to be warned earlier. |
-| Share anonymous usage statistics | on for new entries | One small message a day, see [Privacy](#privacy). Off for entries that already existed. |
+| Share anonymous usage statistics | off | Opt-in. One small message a day, see [Privacy](#privacy). |
 
 **Reconfigure** (⋮ menu) lets you paste new login data at any time.
 
@@ -346,18 +346,18 @@ with the [diagnostics](#privacy) file attached.
 - Home Assistant only talks to `afvalcontainer.antwerpen.be` (and, for the silent re-login,
   `authentication.antwerpen.be`), and the integration only reads pages there (no `POST`
   requests, no payments, no changes to your account). The one exception is the anonymous
-  install census below, which you can turn off.
+  install census below, which is off unless you turn it on.
 - The account is identified by a one-way hash of your e-mail address. The address itself is
   not stored.
 - **Download diagnostics** redacts cookies, names, e-mail, phone, addresses, container
-  numbers and order IDs, so the file is safe to attach to an issue.
+  numbers, order IDs and the login sync webhook id, so the file is safe to attach to an issue.
 
 ### Anonymous install census
 
 So the maintainer can see roughly how many people use the integration, and on which versions,
-it sends one small message a day to `https://analytics.timetracker.drytrix.com/v1/ping`. The
-choice is on the setup form (ticked) and under *Configure*. Entries made before this existed
-send nothing until you tick it there.
+it can send one small message a day to `https://analytics.timetracker.drytrix.com/v1/ping`.
+This is **opt-in**: nothing is sent unless you tick *Share anonymous usage statistics* on the
+setup form or under *Configure*.
 
 | Sent | Example |
 |---|---|
