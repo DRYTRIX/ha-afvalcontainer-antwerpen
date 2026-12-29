@@ -30,6 +30,24 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
 
 
+def _allow_unix_sockets() -> None:
+    """Allow connect() on unix sockets too (the HA test plugin only allows 127.0.0.1)."""
+    pytest_socket.socket_allow_hosts(["127.0.0.1"], allow_unix_socket=True)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_call(item: pytest.Item) -> None:
+    """Allow the fake site's unix socket again just before the test body runs.
+
+    The HA plugin and pytest-socket reset the socket rules in their own
+    pytest_runtest_setup. Depending on the order the plugins load in, that can run
+    after the site_server fixture, so a request made in the test body (and not
+    during setup) would be blocked.
+    """
+    if "site_server" in getattr(item, "fixturenames", ()):
+        _allow_unix_sockets()
+
+
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Enable loading the custom integration in every test."""
@@ -57,8 +75,7 @@ def socket_path() -> Generator[str]:
 @pytest.fixture
 async def site_server(site: FakeSite, socket_path: str) -> AsyncGenerator[str]:
     """Serve the fake site on a unix socket (TCP sockets are blocked in HA tests)."""
-    # The HA test plugin only allows 127.0.0.1; also allow connect() on unix sockets.
-    pytest_socket.socket_allow_hosts(["127.0.0.1"], allow_unix_socket=True)
+    _allow_unix_sockets()
     runner = web.AppRunner(make_app(site), access_log=None)
     await runner.setup()
     await web.UnixSite(runner, socket_path).start()
